@@ -1,92 +1,117 @@
 #!/bin/bash
-# PreToolUse hook (matcher: Bash) — one speed bump per session on a
-# maestro-drive driver call that taps literal coordinates.
+# PreToolUse hook (matcher: Bash) — refuses every Bash call that drives the app
+# by raw coordinates or straight at the driver's port (BACKLOG item 184).
 #
 # Why. Hand-walking a screen the project already has a journey for is the most
-# expensive habit in this workflow and the most repeated. Listing
-# `maestro/journeys/` does not prevent it: a login and a device-setup journey
-# typed out by hand is nine round trips and five raw `tap x y` calls for what
-# those two files run in about a minute. Prose in a skill is read before the
-# screen is on the table; this fires while it is.
+# expensive habit in this workflow and the most repeated. This hook used to
+# block the first such call in a session and then get out of the way; the
+# blocked command was simply run again. Read across eleven sessions that drove
+# an app, the second attempt went through in five, and one session made 82 raw
+# coordinate calls after its single block. An override the caller controls is
+# not a block, so there is none.
 #
-# What it matches. Any Bash command that mentions `driver.sh` AND contains a
-# `tap` or `swipe` verb followed by literal numbers — `driver.sh tap 293 325`,
-# and also `$D tap 179 481`, because shell state does not persist between Bash
-# calls so the assignment that defines $D is always in the same command.
-# `tapon` is deliberately NOT matched: it resolves by label, which is the thing
-# this hook is trying to push people towards.
+# What it refuses, every time:
 #
-# What it does. Exit 2 — which blocks the call and puts stderr in front of the
-# model — the FIRST time it matches in a session, then gets out of the way.
-# It is a nudge, not a ban: raw taps are sometimes the only option (the iPad nav
-# rail carries no nodes in the accessibility tree at all), so the message says
-# to re-run the same command if that is the case, and the second attempt passes.
+#   - a command that mentions `driver.sh` and carries a `tap` or `swipe` verb
+#     followed by literal numbers — `driver.sh tap 293 325`, `$D tap 179 481`,
+#     and the same inside a `--steps '…'` string, since the regex reads the whole
+#     command text;
+#   - the same inside a script file the command runs, when that file lives in a
+#     temporary directory ($TMPDIR, /tmp): writing the taps to a file first is
+#     the same call;
+#   - any command that names the driver's port (22087) or a relay port
+#     (9101–9199) — `curl` straight at the runner skips the resolver and every
+#     check driver.sh makes.
 #
-# One bump per session is the conservative setting. If the habit survives it,
-# the sharper version keys the marker on the command text instead of the
-# session, so every distinct coordinate call gets its own bump.
+# What it does not refuse: `tapon` and every other verb that resolves by label;
+# `driver.sh script <file>.journey`, because a journey is where a raw tap on a
+# node the tree cannot reach (the iPad nav rail, item 26) belongs — written
+# down, kept and replayed; and `journey.sh edit`, which rewrites a journey's
+# lines and may be removing a coordinate.
 #
-# Ships with the skill. This script lives in the repo's skill/hooks/, which
-# install.sh puts at ~/.claude/skills/maestro-drive/, so
-# ~/.claude/skills/maestro-drive/hooks/gate-journey-first.sh is the
-# installed copy the settings.json entry points at and it follows the skill. It
-# only ever fires on a command containing `driver.sh`, this skill's own binary,
-# so with the skill uninstalled it is dead weight — that is why it belongs to
-# the skill rather than to ~/.claude/hooks.
+# Fails closed. With no python3 it cannot read the payload, and a command that
+# mentions driver.sh or a driver port is refused rather than passed.
 #
-# Install: add the PreToolUse / matcher "Bash" entry in reference/setup.md § 5 to
-#          settings.json (a SECOND Bash matcher, beside gate-unsandboxed-bash.sh).
-# Disable: remove that entry. A missing script fails open — see the exit 0 below.
-
-JQ=$(command -v jq || echo /usr/bin/jq)
-[ -x "$JQ" ] || exit 0   # no jq: fail open rather than break every Bash call
+# Ships with the skill: install.sh puts it at
+# ~/.claude/skills/maestro-drive/hooks/gate-journey-first.sh, which the
+# settings.json PreToolUse entry (reference/setup.md § 5) points at.
 
 input=$(cat)
 
-cmd=$(printf '%s' "$input" | "$JQ" -r '.tool_input.command // ""')
-session=$(printf '%s' "$input" | "$JQ" -r '.session_id // "nosession"')
+# Out of scope without parsing anything: no driver.sh, no driver or relay port.
+printf '%s' "$input" | grep -Eq 'driver\.sh|:22087|[^0-9]22087[^0-9]|:91[0-9][0-9]([^0-9]|$)|\.(sh|bash|py)' || exit 0
 
-# Only driver.sh calls are in scope.
-case "$cmd" in *driver.sh*) ;; *) exit 0 ;; esac
+PY=$(command -v python3)
+if [ -z "$PY" ]; then
+  echo "Blocked: python3 is missing, so this hook cannot read the command, and it" >&2
+  echo "mentions driver.sh or a driver port. Refused rather than passed." >&2
+  exit 2
+fi
 
-# `tap` / `swipe` followed by literal coordinates, allowing the --tree/--nodes
-# flags that may sit between the verb and its arguments. The leading boundary
-# stops `bootstrap 1 2` and friends matching; requiring whitespace after the
-# verb stops `tapon` matching.
-coords='(^|[^A-Za-z0-9_.-])(tap|swipe)([[:space:]]+--[a-z]+)*[[:space:]]+-?[0-9]+[[:space:]]+-?[0-9]+'
-printf '%s' "$cmd" | grep -Eq "$coords" || exit 0
+printf '%s' "$input" | "$PY" -c '
+import json, os, re, shlex, sys
 
-# The marker lives in the temp dir, not under ~/.claude/state, because that
-# path is not writable from a sandboxed Bash call and the hook has to behave the
-# same whether it is exercised by the harness or tested by hand. Ephemeral is
-# correct here: the bump is per session and nothing needs it after that.
-#
-# If the marker cannot be written, fail OPEN. A hook that blocks but cannot
-# remember it has blocked would refuse every raw tap for the rest of the
-# session, which is a ban rather than a nudge.
-state_dir="${TMPDIR:-/tmp}/claude-journey-first"
-marker="$state_dir/$session"
-mkdir -p "$state_dir" 2>/dev/null || exit 0
-[ -f "$marker" ] && exit 0
-: > "$marker" 2>/dev/null || exit 0
+try:
+    cmd = json.load(sys.stdin).get("tool_input", {}).get("command", "") or ""
+except Exception:
+    print("Blocked: the hook could not read the tool call.", file=sys.stderr)
+    sys.exit(2)
 
-cat >&2 <<'EOF'
-Blocked once: this taps literal coordinates through driver.sh.
+COORDS = re.compile(r"(^|[^A-Za-z0-9_.-])(tap|swipe)(\s+--[a-z]+)*\s+-?[0-9]+(\.[0-9]+)?\s+-?[0-9]+")
+PORTS = re.compile(r"(:|\b)(22087|91[0-9][0-9])\b")
 
-The unit of work on the remote Mac is a journey file, not a driver call. Before
-driving this screen by hand:
+def temp_scripts(text):
+    roots = [os.path.realpath(p) for p in (os.environ.get("TMPDIR"), "/tmp") if p]
+    try:
+        words = shlex.split(text, posix=True)
+    except ValueError:
+        words = text.split()
+    for w in words:
+        for piece in re.split(r"[;&|<>()]", w):
+            p = os.path.realpath(os.path.expanduser(os.path.expandvars(piece)))
+            if not any(p == r or p.startswith(r + os.sep) for r in roots):
+                continue
+            if p.endswith(".journey") or not os.path.isfile(p):
+                continue
+            try:
+                if os.path.getsize(p) > 512 * 1024:
+                    continue
+                with open(p, errors="replace") as f:
+                    yield p, f.read()
+            except OSError:
+                continue
 
-  1. ls the project's journey directory (maestro/journeys/, or $JOURNEY_DIR).
-     Every journey's header names the screen it STARTS on — that is a one-line
-     check, not a reading exercise.
+def why(text, where):
+    if "driver.sh" in text and COORDS.search(text):
+        return "%s taps or swipes literal coordinates through driver.sh" % where
+    if PORTS.search(text) and re.search(r"\b(curl|wget|nc|http|urllib|requests|socket)\b", text):
+        return "%s talks to the driver or relay port directly" % where
+    return None
+
+if re.search(r"\bjourney\.sh\s+edit\b", cmd) and "driver.sh" not in cmd:
+    sys.exit(0)
+
+reason = why(cmd, "this command")
+if not reason:
+    for path, body in temp_scripts(cmd):
+        reason = why(body, "the script " + path)
+        if reason:
+            break
+if not reason:
+    sys.exit(0)
+
+sys.stderr.write("""Blocked: %s.
+
+The unit of work is a journey file, not a driver call, and this hook refuses
+the call every time; running it again will not get through.
+
+  1. ls the project'"'"'s journey directory (maestro/journeys/, or $JOURNEY_DIR).
+     Each journey'"'"'s header names the screen it starts on.
   2. If one starts here, run it:  driver.sh script a.journey b.journey
-     Chain several in ONE call; that is where the whole saving is.
-  3. If none fits, write one as you go and run that. The writing is what makes
-     the next session cheap.
-
-A raw tap is sometimes correct — the iPad nav rail carries no nodes in the
-accessibility tree at all. Where the hierarchy genuinely has nothing to match,
-prefer driver.sh find --explain to hand arithmetic, then re-run this same
-command: this hook fires once per session and will not stop it again.
-EOF
-exit 2
+  3. If none fits, write one and run it. A node the tree genuinely cannot reach
+     (the iPad nav rail) gets its raw tap as a line in that journey file.
+  4. If the resolver refuses a point that looks right, that is a toolkit fault:
+     stop and tell the user what was refused.
+""" % reason)
+sys.exit(2)
+'

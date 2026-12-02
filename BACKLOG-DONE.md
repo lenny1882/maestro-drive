@@ -4103,3 +4103,35 @@ or refuse with the usage line; never fold it into the name.
 **Done, 2 Dec 2026.** `wall.sh label` refuses a 36-character device id anywhere after the name, exits 2 before
 any connection, and prints the command in the right order with the name quoted and `--group` kept. Two tests,
 both failing against the previous `wall.sh`.
+
+## 184. `gate-journey-first.sh` blocks once per session and fails open — **DONE**
+
+**What.** The hook blocks the first raw-coordinate `tap`/`swipe` in a session and lets every later one
+through, including the same command re-run unchanged: in one session it blocked one swipe and then
+passed 82 coordinate calls; in 4 of 6 sessions the blocked command was re-run and passed. It exits 0
+when `jq` is missing or its marker cannot be written. It does not see coordinates inside `--steps`
+strings or in a script written to `$TMPDIR` and run, and it fires on `journey.sh edit` removing a
+coordinate.
+
+**Why.** An override the session controls is no block. Once item 180 lands, `driver.sh` refuses these
+calls itself; the hook remains for calls that do not go through `driver.sh`, such as `curl` to the
+driver port or relay.
+
+**To do.**
+- Block every match, with no session marker and no re-run override.
+- Fail closed when `jq` is missing.
+- Match inside `--steps` strings and in files under `$TMPDIR` that a command runs; match `curl` to
+  22087 and the relay ports (9101 and up).
+- Do not match `journey.sh edit`.
+- The exemption is item 185's switch, as in 180.
+- Tests for each.
+
+**Done, 2 Dec 2026.** `hooks/gate-journey-first.sh` refuses every match, with no session marker and no re-run
+override. It reads the payload with `python3` and fails closed without it, for commands that mention
+`driver.sh` or a driver port. It matches coordinates in the command text (which covers `--steps` strings), in
+script files under `$TMPDIR` or `/tmp` that the command names, and any command that names port 22087 or
+9101–9199 alongside `curl`, `wget`, `nc` or an HTTP library. `journey.sh edit` without `driver.sh` is not
+matched, and a `.journey` file is never read: a raw tap on a node the tree cannot reach belongs in a journey.
+No exemption was needed, so item 185's switch is not involved. Eight tests changed or added; five failed against
+the previous hook. `reference/setup.md` and `reference/driving-discipline.md` updated. Takes effect on the next
+release's install.

@@ -3120,21 +3120,21 @@ esac
 echo
 echo "journeys-first hook (gate a raw coordinate tap once per session)"
 # The hook reads a PreToolUse payload on stdin and exits 2 to block, 0 to pass.
-# Its marker lives under $TMPDIR keyed by session, so each case gets a fresh one.
 HOOK="$REPO/hooks/gate-journey-first.sh"
-hk(){ # hk <session> <command-json-string>
-  printf '{"session_id":"%s","tool_input":{"command":"%s"}}' "$1" "$2" \
+hk(){ # hk <session> <command> -- the payload is real JSON, as the harness sends it
+  python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"tool_input":{"command":sys.argv[2]}}))' "$1" "$2" \
     | TMPDIR="$TMP/hookstate" bash "$HOOK" >/dev/null 2>&1; echo $?
 }
 mkdir -p "$TMP/hookstate"
 [ "$(hk s-tap 'driver.sh tap 293 325')" = 2 ] \
   && ok "a raw driver.sh tap is blocked the first time" \
   || no "a raw driver.sh tap is blocked the first time" "not exit 2"
-# Same session, second time: gets out of the way.
+# Same session, same command, second time: still blocked (item 184). Running
+# the blocked command again was how five sessions got past it.
 hk s-tap 'driver.sh tap 293 325' >/dev/null
-[ "$(hk s-tap 'driver.sh tap 40 40')" = 0 ] \
-  && ok "the same session is not blocked a second time" \
-  || no "the same session is not blocked a second time" "blocked again"
+[ "$(hk s-tap 'driver.sh tap 293 325')" = 2 ] \
+  && ok "the same command is blocked again in the same session (item 184)" \
+  || no "the same command is blocked again in the same session (item 184)" "passed the second time"
 [ "$(hk s-swipe 'driver.sh swipe 100 200 100 500')" = 2 ] \
   && ok "a raw swipe with coordinates is blocked" \
   || no "a raw swipe with coordinates is blocked" "not exit 2"
@@ -3152,13 +3152,37 @@ hk s-tap 'driver.sh tap 293 325' >/dev/null
 [ "$(hk s-nondrv 'ls tap 1 2')" = 0 ] \
   && ok "a command without driver.sh is out of scope" \
   || no "a command without driver.sh is out of scope" "wrongly blocked"
-# Fail open when the marker cannot be written: a hook that blocks but cannot
-# remember it did would ban every raw tap for the session.
-printf '{"session_id":"x","tool_input":{"command":"driver.sh tap 1 2"}}' \
-  | TMPDIR=/proc/nonexistent-and-unwritable bash "$HOOK" >/dev/null 2>&1
-[ $? = 0 ] \
-  && ok "an unwritable marker path fails open, not into a ban" \
-  || no "an unwritable marker path fails open, not into a ban" "did not exit 0"
+[ "$(hk s-steps "driver.sh script --steps 'tap 196 474; text x; tap 196 549'")" = 2 ] \
+  && ok "coordinates inside a --steps string are blocked (item 184)" \
+  || no "coordinates inside a --steps string are blocked (item 184)" "not exit 2"
+[ "$(hk s-curl 'curl -s -X POST http://mac.local:22087/touch -d {}')" = 2 ] \
+  && ok "curl straight at the driver port is blocked (item 184)" \
+  || no "curl straight at the driver port is blocked (item 184)" "not exit 2"
+[ "$(hk s-relay 'curl -s http://mac.local:9101/viewHierarchy')" = 2 ] \
+  && ok "curl straight at a relay port is blocked (item 184)" \
+  || no "curl straight at a relay port is blocked (item 184)" "not exit 2"
+printf 'D=driver.sh\n$D tap 120 480\n' > "$TMP/hookstate/taps.sh"
+[ "$(hk s-file "bash $TMP/hookstate/taps.sh")" = 2 ] \
+  && ok "taps in a script file under TMPDIR are blocked (item 184)" \
+  || no "taps in a script file under TMPDIR are blocked (item 184)" "not exit 2"
+printf 'tap 120 480\n' > "$TMP/hookstate/rail.journey"
+[ "$(hk s-journey "driver.sh script $TMP/hookstate/rail.journey")" = 0 ] \
+  && ok "a raw tap inside a journey file is the journey's business (item 184)" \
+  || no "a raw tap inside a journey file is the journey's business (item 184)" "blocked"
+[ "$(hk s-jedit "journey.sh edit login.journey 4 'tapon ^SUBMIT$' # was tap 196 549")" = 0 ] \
+  && ok "journey.sh edit is not matched (item 184)" \
+  || no "journey.sh edit is not matched (item 184)" "blocked"
+# Fails closed: no python3 means the payload cannot be read, so a driver call
+# is refused rather than passed.
+NOPY="$TMP/nopy"; mkdir -p "$NOPY"; ln -sf "$(command -v grep)" "$NOPY/grep"; ln -sf "$(command -v cat)" "$NOPY/cat"
+printf '{"session_id":"x","tool_input":{"command":"driver.sh tapon ^OK$"}}' \
+  | PATH="$NOPY" "$(command -v bash)" "$HOOK" >/dev/null 2>&1
+[ $? = 2 ] && ok "with no python3 a driver call is refused, not passed (item 184)" \
+  || no "with no python3 a driver call is refused, not passed (item 184)" "did not exit 2"
+printf '{"session_id":"x","tool_input":{"command":"ls -la"}}' \
+  | PATH="$NOPY" "$(command -v bash)" "$HOOK" >/dev/null 2>&1
+[ $? = 0 ] && ok "with no python3 an unrelated command still passes" \
+  || no "with no python3 an unrelated command still passes" "blocked"
 
 echo
 echo "device driver: the face-up crash and the recovery invocation (items 50, 46)"

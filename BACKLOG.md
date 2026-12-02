@@ -32,7 +32,6 @@
 - **181.** Nothing stops a session improvising after a journey fails.
 - **182.** A session drives whatever build is installed without the user choosing it.
 - **183.** Any session can run any shell command on the Mac.
-- **184.** `gate-journey-first.sh` blocks once per session and fails open.
 - **185.** No place is known where only the user can write a switch the toolkit reads.
 - **186.** `SKILL.md` puts its rules at line 711 and some contradict the enforcement.
 
@@ -48,7 +47,7 @@ in). In order of work:
    gate).
 5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
-7. **184** (hook fixes) and **186** (`SKILL.md`).
+7. **184** (hook fixes, done) and **186** (`SKILL.md`).
 
 Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried against the
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
@@ -989,28 +988,6 @@ on `/tmp/maestro-mac/ports.map`.
 - Size the allowlist from the raw Mac commands in the eleven transcripts.
 - `install.sh` prints the `authorized_keys` line for the user to add on the Mac; it does not add it.
 - Tests: the dispatcher refuses each raw command class above and accepts each toolkit verb.
-
-## 184. `gate-journey-first.sh` blocks once per session and fails open — **OPEN, raised 2 Dec 2026**
-
-**What.** The hook blocks the first raw-coordinate `tap`/`swipe` in a session and lets every later one
-through, including the same command re-run unchanged: in one session it blocked one swipe and then
-passed 82 coordinate calls; in 4 of 6 sessions the blocked command was re-run and passed. It exits 0
-when `jq` is missing or its marker cannot be written. It does not see coordinates inside `--steps`
-strings or in a script written to `$TMPDIR` and run, and it fires on `journey.sh edit` removing a
-coordinate.
-
-**Why.** An override the session controls is no block. Once item 180 lands, `driver.sh` refuses these
-calls itself; the hook remains for calls that do not go through `driver.sh`, such as `curl` to the
-driver port or relay.
-
-**To do.**
-- Block every match, with no session marker and no re-run override.
-- Fail closed when `jq` is missing.
-- Match inside `--steps` strings and in files under `$TMPDIR` that a command runs; match `curl` to
-  22087 and the relay ports (9101 and up).
-- Do not match `journey.sh edit`.
-- The exemption is item 185's switch, as in 180.
-- Tests for each.
 
 ## 185. No place is known where only the user can write a switch the toolkit reads — **OPEN, raised 2 Dec 2026**
 
