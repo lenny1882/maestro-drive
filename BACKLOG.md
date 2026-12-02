@@ -5,7 +5,6 @@
 - **90.** The wall shows simulators only, and a phone is a device too — gated on finding a way to stream a physical device's screen.
 - **87.** Flutter and iOS are wired in, not plugged in.
 - **107.** The `MaterialApp.router` dropdown report has not been sent upstream — re-test against Flutter 3.49 first.
-- **109.** `wall.sh label <name> <udid>` labels the wrong device and reports success.
 - **110.** `script --steps '…' file.journey` swallows the file name into the last step.
 - **112.** Nothing stops a second session launching onto a device another session has labelled.
 - **113.** The ssh transport only reaches a Mac; a remote Linux box with an Android emulator cannot be driven.
@@ -47,7 +46,7 @@ in). In order of work:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
 4. **180** (journey-only driving; closes **110**), **181** (lock on failure), **182** (build
    gate).
-5. **109** then **112** (device ownership; 112 reads the labels 109 corrupts).
+5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
 7. **184** (hook fixes) and **186** (`SKILL.md`).
 
@@ -555,22 +554,6 @@ exact text is approved. Either way, when the item closes, move
 reproduction, not part of the skill, and nothing installs or tests it.
 
 **Gated on.** Approval of the exact text before anything is posted.
-
-## 109. `wall.sh label <name> <udid>` labels the wrong device and reports success — **OPEN**
-
-**Part of the enforcement work (index, step 5).**
-
-**What.** The usage is `label [<udid>] <name> [--group <g>]`. Passing the UDID
-after the name — `wall.sh label "<release>: <ticket> iPad" EF266A1C-…
---group <project>` — labelled the `DEV` device (C61983AE, the
-iPhone) with the text `<release>: <ticket> iPad EF266A1C-BB33-…` and
-printed it as a success. Measured 21 Oct 2026.
-
-**Why.** A wrong name on a shared wall is exactly what the label exists to
-prevent, and the success line hides it unless it is read closely.
-
-**To do.** When any trailing word matches a UDID, either take it as the target
-or refuse with the usage line; never fold it into the name.
 
 ## 110. `script --steps '…' file.journey` swallows the file name into the last step — **OPEN**
 

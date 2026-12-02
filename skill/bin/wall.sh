@@ -95,7 +95,7 @@ MSG
 case "${1:-start}" in
   label)
     shift
-    udid=""; name=""; group=""
+    udid=""; name=""; group=""; misplaced=""
     # The udid is optional and positional, so it is recognised by shape rather
     # than by a flag — anything that is not 36 characters of hex is the name.
     if [ $# -gt 0 ] && printf '%s' "$1" | grep -qE '^[0-9A-Fa-f-]{36}$'; then
@@ -132,9 +132,20 @@ case "${1:-start}" in
             _label_usage >&2
             echo "  a label starting with a dash goes after --:  $0 label -- $1" >&2
             exit 2 ;;
-        *) name="${name:+$name }$1"; shift ;;
+        *) # A device id after the name used to become part of the name, and the
+           # label went to _dev's device instead (item 109): three sessions
+           # labelled a peer's simulator that way and were told it worked.
+           if printf '%s' "$1" | grep -qE '^[0-9A-Fa-f-]{36}$'; then
+             misplaced=$1; shift; continue
+           fi
+           name="${name:+$name }$1"; shift ;;
       esac
     done
+    if [ -n "${misplaced:-}" ]; then
+      echo "label: $misplaced is a device id; it goes before the name" >&2
+      echo "  $0 label $misplaced '${name:-<name>}'${group:+ --group $group}" >&2
+      exit 2
+    fi
     [ -n "$name" ] || { _label_usage >&2; exit 2; }
     [ -n "$udid" ] || udid=$(_dev) || exit 1
     printf 'name=%s\ngroup=%s\nby=%s\n' "$name" "$group" "$(_label_by)" |

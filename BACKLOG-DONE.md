@@ -4085,3 +4085,21 @@ field reported as type 49 before focus. Both failure messages replace every `APP
 2 Dec came from the unscaled tap point, which item 178 fixes. The later run, where the field showed `•••••` as
 type 50 and the journey still stopped at the type step, was not explained from the filtered output; if it recurs,
 the full step output is needed.
+
+## 109. `wall.sh label <name> <udid>` labels the wrong device and reports success — **DONE**
+
+**What.** The usage is `label [<udid>] <name> [--group <g>]`. Passing the UDID
+after the name — `wall.sh label "<release>: <ticket> iPad" EF266A1C-…
+--group <project>` — labelled the `DEV` device (C61983AE, the
+iPhone) with the text `<release>: <ticket> iPad EF266A1C-BB33-…` and
+printed it as a success. Measured 21 Oct 2026.
+
+**Why.** A wrong name on a shared wall is exactly what the label exists to
+prevent, and the success line hides it unless it is read closely.
+
+**To do.** When any trailing word matches a UDID, either take it as the target
+or refuse with the usage line; never fold it into the name.
+
+**Done, 2 Dec 2026.** `wall.sh label` refuses a 36-character device id anywhere after the name, exits 2 before
+any connection, and prints the command in the right order with the name quoted and `--group` kept. Two tests,
+both failing against the previous `wall.sh`.

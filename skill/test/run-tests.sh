@@ -898,6 +898,16 @@ lw_out=$(LW label); lw_rc=$?
   && ok "label with no name prints the usage" \
   || no "label with no name prints the usage" "rc=$lw_rc: $lw_out"
 
+# A device id after the name is refused before anything reaches a device (item 109).
+lw_out=$(LW label "R1: T-80 iPad" EF266A1C-BB33-4C2A-9D1E-0123456789AB --group proj); lw_rc=$?
+[ "$lw_rc" = 2 ] && grep -q "is a device id; it goes before the name" <<< "$lw_out" \
+  && grep -q "label EF266A1C-BB33-4C2A-9D1E-0123456789AB 'R1: T-80 iPad' --group proj" <<< "$lw_out" \
+  && ok "label refuses a device id after the name and prints the right order (item 109)" \
+  || no "label refuses a device id after the name and prints the right order (item 109)" "rc=$lw_rc: $lw_out"
+grep -qi "ssh\|Host key\|Connection" <<< "$lw_out" \
+  && no "a misplaced device id never reaches a device (item 109)" "it tried to connect" \
+  || ok "a misplaced device id never reaches a device (item 109)"
+
 echo "ssh host fallback"
 # No Mac needed: a stub ssh on PATH answers for one alias and hangs up on the
 # rest, which is exactly what a Mac on the other network looks like.
