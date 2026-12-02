@@ -1606,7 +1606,20 @@ out=$(drv script "$TMP/fail.journey" 2>&1); rc=$?
 # And it leaves the failure line for the journey lock (item 181), under the
 # session id, so piping the output away cannot hide it.
 rm -rf "$TMPDIR/maestro-drive-failed"
-CLAUDE_CODE_SESSION_ID=sess-181 drv script "$TMP/fail.journey" >/dev/null 2>&1
+# A session id turns the build gate on (item 182): give it a device that reports
+# a build, and a confirmation of that build.
+GBIN="$TMP/gbin"; rm -rf "$GBIN"; cp -r "$DBIN" "$GBIN"; cp "$REPO/bin/buildgate.py" "$GBIN/"
+cat >> "$GBIN/lib.sh" <<'GLIB'
+_dev(){ printf '%s' "$DEV"; }
+PLATFORM_SH=/stub/platform.sh
+_ssh(){ case "$*" in *installed-info*) printf 'container=/c/App.app\nepoch=1700000000\nversion=1.0\nbuild=%s\n' "${STUB_BUILD:-7}" ;; esac; }
+GLIB
+gdrv(){ PATH="$TMP/stub:$PATH" CURL_LOG="$TMP/curl.log" \
+        FIXTURE="$FIX/iphone-portrait-keyboard-up.json" bash "$GBIN/driver.sh" "$@" 2>&1; }
+rm -rf "$HOME/.local/state/maestro-drive/builds"
+printf 'container=/c/App.app\nepoch=1700000000\nversion=1.0\nbuild=7\n' \
+  | python3 "$REPO/bin/buildgate.py" confirm test.app stub "release/3.49" >/dev/null
+CLAUDE_CODE_SESSION_ID=sess-181 gdrv script "$TMP/fail.journey" >/dev/null 2>&1
 mk=$(cat "$TMPDIR"/maestro-drive-failed/sess-181.* 2>/dev/null)
 case "$mk" in *"journey: FAILED at $TMP/fail.journey:1"*) ok "a failed journey leaves a marker under the session id (item 181)" ;;
   *) no "a failed journey leaves a marker under the session id (item 181)" "got: $mk $(ls "$TMPDIR/maestro-drive-failed" 2>&1)" ;; esac
@@ -1621,6 +1634,33 @@ out=$(drv script "$TMP/here/01-fail.journey" 2>&1)
 { grep -q '02-from-here.journey' <<< "$out" && ! grep -q '03-elsewhere' <<< "$out"; } \
   && ok "a failure names the journeys that start on the screen it stopped on (item 181)" \
   || no "a failure names the journeys that start on the screen it stopped on (item 181)" "$(printf '%s' "$out" | tail -5 | tr '\n' '|')"
+
+echo
+echo "in a session, no journey runs on a build the user has not confirmed (item 182)"
+printf 'expect "^SCAN$"\n' > "$TMP/ok.journey"
+out=$(CLAUDE_CODE_SESSION_ID=s182 gdrv script "$TMP/ok.journey"); rc=$?
+{ [ "$rc" = 0 ] && grep -q 'ok   ' <<< "$out"; } \
+  && ok "the confirmed build runs" || no "the confirmed build runs" "rc=$rc: $(printf '%s' "$out" | tr '\n' '|')"
+out=$(CLAUDE_CODE_SESSION_ID=s182 STUB_BUILD=8 gdrv script "$TMP/ok.journey"); rc=$?
+{ [ "$rc" = 6 ] && grep -q 'not the one the user confirmed' <<< "$out" && grep -q 'build' <<< "$out" \
+  && grep -q 'confirm-build.sh' <<< "$out" && ! grep -q 'ok   ' <<< "$out"; } \
+  && ok "a different build is refused, naming what differs and the user's command" \
+  || no "a different build is refused, naming what differs and the user's command" "rc=$rc: $(printf '%s' "$out" | tr '\n' '|')"
+mv "$HOME/.local/state/maestro-drive/builds/test.app@stub.json" "$HOME/.local/state/maestro-drive/builds/test.app@other-device.json"
+out=$(CLAUDE_CODE_SESSION_ID=s182 gdrv script "$TMP/ok.journey"); rc=$?
+mv "$HOME/.local/state/maestro-drive/builds/test.app@other-device.json" "$HOME/.local/state/maestro-drive/builds/test.app@stub.json"
+{ [ "$rc" = 6 ] && grep -q 'no build is confirmed' <<< "$out"; } \
+  && ok "a confirmation for another device does not count" \
+  || no "a confirmation for another device does not count" "rc=$rc: $(printf '%s' "$out" | tr '\n' '|')"
+out=$(CLAUDE_CODE_SESSION_ID=s182 gdrv script --steps 'expect "^SCAN$"'); rc=$?
+[ "$rc" = 0 ] && ok "--steps passes through the same gate" || no "--steps passes through the same gate" "rc=$rc"
+rm -rf "$HOME/.local/state/maestro-drive/builds"
+out=$(CLAUDE_CODE_SESSION_ID=s182 gdrv script "$TMP/ok.journey"); rc=$?
+{ [ "$rc" = 6 ] && grep -q 'no build is confirmed' <<< "$out"; } \
+  && ok "with no confirmation at all, nothing runs" || no "with no confirmation at all, nothing runs" "rc=$rc: $(printf '%s' "$out" | tr '\n' '|')"
+out=$(gdrv script "$TMP/ok.journey"); rc=$?
+[ "$rc" = 0 ] && ok "outside a session (the user's terminal, these tests) there is no gate" \
+  || no "outside a session (the user's terminal, these tests) there is no gate" "rc=$rc"
 
 echo
 echo "a dead device driver names the real cause, not the relay (item 46)"
@@ -4149,6 +4189,19 @@ if [ -n "$mc_dir" ] && [ -p "$mc_dir/control" ]; then
   timeout 20 sh -c 'until [ ! -f "$1/pid" ]; do sleep 0.1; done' _ "$mc_dir" \
     && ok "the SessionEnd hook stops it" \
     || no "the SessionEnd hook stops it" "pid file still in $mc_dir"
+  # A failed journey stops it too (item 181): the helper runs shell outside the
+  # sandbox, and could otherwise delete the session's lock.
+  mc_dir2=$(CLAUDE_PID=999989 _mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"bridge","arguments":{"action":"start"}}}' | sed -n 's/^serving //p' | head -1)
+  if [ -n "$mc_dir2" ] && [ -f "$mc_dir2/pid" ]; then
+    python3 -c 'import json; print(json.dumps({"session_id":"s-bridge","cwd":"/p","tool_name":"Bash","tool_input":{"command":"driver.sh script a.journey"},"tool_response":{"stdout":"journey: FAILED at /p/a.journey:2 — tapon x","stderr":""}}))' \
+      | CLAUDE_PID=999989 MD_LOCK_DIR="$TMP/locks-bridge" MD_FAILED_DIR="$TMP/failed-bridge" bash "$REPO/hooks/journey-lock.sh" post >/dev/null 2>&1
+    timeout 20 sh -c 'until [ ! -f "$1/pid" ]; do sleep 0.1; done' _ "$mc_dir2" \
+      && ok "a failed journey stops this session's bridge helper (item 181)" \
+      || { no "a failed journey stops this session's bridge helper (item 181)" "pid file still in $mc_dir2"
+           CLAUDE_PID=999989 timeout 30 python3 "$REPO/bin/bridge-mcp.py" --stop >/dev/null 2>&1; }
+  else
+    no "a failed journey stops this session's bridge helper (item 181)" "no helper started"
+  fi
   # The log stays: what ran on this machine is the record, and a teardown that
   # takes the evidence with it is worse than one that leaves a directory.
   [ -s "$mc_dir/log" ] \
@@ -5695,6 +5748,18 @@ out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/wall.sh" label $LGM mine 2>&1
 { [ "$rc" = 0 ] && grep -q 'by=blue' "$LG/labels/$LGM"; } \
   && ok "wall.sh label still labels an unlabelled device (item 112)" \
   || no "wall.sh label still labels an unlabelled device (item 112)" "rc=$rc: $out"
+
+echo
+echo "the hook refuses changing what the build gate reads (item 182)"
+for c in 'HOME=/tmp/x ~/.claude/skills/maestro-drive/bin/driver.sh script a.journey' \
+         'env -u CLAUDE_CODE_SESSION_ID ~/.claude/skills/maestro-drive/bin/driver.sh script a.journey' \
+         'env -i PATH=$PATH bash ~/.claude/skills/maestro-drive/bin/driver.sh script a.journey' \
+         'unset CLAUDE_CODE_SESSION_ID; ~/.claude/skills/maestro-drive/bin/driver.sh script a.journey' \
+         'CLAUDE_CODE_SESSION_ID= ~/.claude/skills/maestro-drive/bin/driver.sh script a.journey'; do
+  [ "$(hk s182 "$c")" = 2 ] && ok "hook refuses: $c" || no "hook refuses: $c" "passed"
+done
+[ "$(hk s182 'DEV=abc ~/.claude/skills/maestro-drive/bin/driver.sh script a.journey')" = 0 ] \
+  && ok "hook still allows DEV=<udid> before driver.sh" || no "hook still allows DEV=<udid> before driver.sh" "refused"
 
 echo
 echo "a failed journey locks the session's driving until the user clears it (item 181)"

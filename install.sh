@@ -111,6 +111,13 @@ if declare -F settings_merge >/dev/null; then
         if (.value | type) == "array" then .value |= strip_ours else . end)
       | .hooks |= with_entries(select((.value | type) != "array" or (.value | length) > 0))
     else . end
+    | if (.permissions.deny | type) == "array" then
+        .permissions.deny |= map(select(
+          (type == "string" and startswith("Edit(")
+           and (. as $r | any($names[]; . as $n | $r | contains($n)))) | not))
+        | (if .permissions.deny == [] then del(.permissions.deny) else . end)
+        | (if .permissions == {} then del(.permissions) else . end)
+      else . end
   ' "$SETTINGS" | settings_merge > "$tmp"
 
   if [ "$DRY" -eq 1 ]; then

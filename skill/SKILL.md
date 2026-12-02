@@ -39,7 +39,11 @@ a way round. Where a rule names no hook, it is yours to keep.
    build and branch under test, which device, and what to do after a failure
    are the user's: ask before acting on any of them, even when the answer
    looks obvious. Everything the docs, the hierarchy or a command can answer
-   is not a question: look it up and carry on.
+   is not a question: look it up and carry on. *Enforced* for the build (item
+   182): in a session, `driver.sh script` refuses (exit 6) until the build
+   installed on the device is the one the user confirmed with
+   `bin/confirm-build.sh`, run in their own terminal. Preflight prints what is
+   confirmed and the command to give them.
 4. **Finish what the docs let you finish.** Do every step the task needs that
    the rules allow: create the journey, run it, read the result, write the
    app notes. Do not stop with a gap you can close, and do not hand the user a
@@ -428,7 +432,9 @@ the Mac.
 session ==` block says whether one is live, and **what is lost when it is not —
 which differs by framework**. The app is expected to be on the simulator
 already; `bin/build.sh` exists for when it is not, and **must not be run
-unprompted**.
+unprompted**. Preflight's `== build confirmed for driving? ==` block says
+whether the user has confirmed the installed build; until they have, no journey
+runs in a session (rule 3).
 
 Under Flutter, no `flutter run` costs only network visibility: the Dart VM
 Service exists only when the app was started that way, so after a `launchApp` or
@@ -833,7 +839,9 @@ fix it yourself.
 | `bin/build.sh` | build the app on the Mac and install it — **never unprompted**; `--detect` only reads |
 | `bin/wall.sh` | every booted simulator, live, on one page — start, stop, status, log, label |
 | `bin/viewer.sh` | find the live Maestro viewers and republish one; not for watching |
-| `bin/preflight.sh` | one SSH call: repo, is the installed app the code under test, driver, dev session |
+| `bin/preflight.sh` | one SSH call: repo, is the installed app the code under test, driver, dev session, the confirmed build |
+| `bin/confirm-build.sh` | run by the user: confirms the installed build as the one journeys may run on (item 182) |
+| `bin/unlock.sh` | run by the user: lists and clears journey locks (item 181) |
 | `bin/publish.sh` | republish the app's debug endpoint after a restart |
 | `bin/runner.sh` | which framework and platform modules are in use — `which`, `detect` |
 | `bin/net.sh` | what the app requested and what came back |

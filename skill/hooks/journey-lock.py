@@ -134,11 +134,33 @@ def post(payload):
     }
     with open(lock_path(rec["session"]), "w") as f:
         json.dump(rec, f, indent=1)
+    # The bridge helper runs any shell outside the sandbox, so one this session
+    # started before the failure could still delete the lock. Stop it: only
+    # this session's, found the way the SessionEnd hook finds it (CLAUDE_PID,
+    # or the Claude process above this hook). The lock refuses starting it
+    # again.
+    stopped = stop_bridge()  # item 181
+    sys.stderr.write(stopped)
     sys.stderr.write(
         "maestro-drive: journey %s failed at line %d. Driving is now locked for this "
         "session until the user clears it. Report the failure to the user and stop.\n"
         % (rec["journey"], rec["line"]))
     return 0
+
+
+def stop_bridge():
+    mcp = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+                       "bin", "bridge-mcp.py")
+    if not os.path.exists(mcp):
+        return ""
+    try:
+        import subprocess
+        r = subprocess.run([sys.executable, mcp, "--stop"], capture_output=True,
+                           text=True, timeout=15)
+    except Exception:
+        return ""
+    out = (r.stdout + r.stderr).strip()
+    return ("maestro-drive: bridge helper: %s\n" % out) if out.startswith("told") else ""
 
 
 def refuse(rec, what):

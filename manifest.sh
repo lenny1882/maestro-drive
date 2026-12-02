@@ -62,6 +62,32 @@ STATE_DIRS=()
 # which is what lets the OWNS strip in install.sh and uninstall.sh find them.
 HOOK_DIR="$CLAUDE_DIR/skills/maestro-drive/hooks"
 
+# Claude Code permission rules that keep Claude's own file tools (Write, Edit,
+# MultiEdit, NotebookEdit) off two folders, in every session and every mode
+# (BACKLOG item 185):
+#   - the state folder, where the journey lock (item 181) and the build
+#     confirmation (item 182) live, so a session cannot clear a lock or confirm
+#     a build itself;
+#   - the installed skill, so a session cannot edit the scripts and hooks that
+#     enforce the rules.
+# The user's own commands are not affected: a `!` command and install.sh run in
+# a terminal still write both (measured 2 Dec 2026, item 185). Each rule names
+# "maestro-drive", which is how install.sh and uninstall.sh find them again.
+# A path under $HOME is written "~/...", the form measured; any other path is
+# written "//<absolute>", the form the permissions docs give for a path from
+# the filesystem root.
+STATE_HOME="$HOME/.local/state/maestro-drive"
+_deny_rule() {  # _deny_rule <dir>
+  case "$1" in
+    "$HOME"/*) printf 'Edit(~/%s/**)' "${1#"$HOME"/}" ;;
+    *)         printf 'Edit(/%s/**)' "$1" ;;
+  esac
+}
+DENY_RULES=(
+  "$(_deny_rule "$STATE_HOME")"
+  "$(_deny_rule "$CLAUDE_DIR/skills/maestro-drive")"
+)
+
 # "bash <path>" rather than the bare path: the sandbox refuses chmod +x under
 # ~/.claude, so a hook installed there cannot be relied on to carry its exec
 # bit, and a bare path that has lost it fails with "Permission denied" in the
@@ -86,7 +112,8 @@ LOCK_MATCHER="Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|mcp__maestro
 # same.
 settings_merge() {
   jq --arg gate "$GATE_CMD" --arg rigdown "$RIGDOWN_CMD" \
-     --arg lockpre "$LOCKPRE_CMD" --arg lockpost "$LOCKPOST_CMD" --arg lockm "$LOCK_MATCHER" '
+     --arg lockpre "$LOCKPRE_CMD" --arg lockpost "$LOCKPOST_CMD" --arg lockm "$LOCK_MATCHER" \
+     --argjson deny "$(printf '%s\n' "${DENY_RULES[@]}" | jq -R . | jq -s .)" '
     def add($event; $entry):
       .hooks //= {}
       | .hooks[$event] = ((.hooks[$event] // []) + [$entry]);
@@ -94,6 +121,8 @@ settings_merge() {
     | add("PreToolUse"; {matcher: $lockm, hooks: [{type: "command", command: $lockpre}]})
     | add("PostToolUse"; {matcher: "Bash", hooks: [{type: "command", command: $lockpost}]})
     | add("SessionEnd"; {hooks: [{type: "command", command: $rigdown}]})
+    | .permissions //= {}
+    | .permissions.deny = ((.permissions.deny // []) + $deny)
   '
 }
 
@@ -149,6 +178,7 @@ REGISTRATIONS=(
   "settings.json  SessionEnd       hooks/rig-down-on-end.sh"
   "settings.json  PreToolUse/$LOCK_MATCHER  hooks/journey-lock.sh pre"
   "settings.json  PostToolUse/Bash  hooks/journey-lock.sh post"
+  "settings.json  permissions.deny  ${DENY_RULES[*]}"
   ".claude.json   mcpServers       bin/mcp.sh as \"$MCP_NAME\""
   ".claude.json   mcpServers       bin/bridge-mcp.py as \"$MCP_BRIDGE_NAME\" (only if asked for)"
 )

@@ -985,6 +985,21 @@ _journey_seen=""
 # `expect`; this reads the screen once and tries each one against it. It says
 # where the run is, so the report to the user can name the journey that would
 # pick up from here, rather than a session working that out by hand.
+# The build gate (item 182). In a Claude session, no journey runs until the
+# build installed on the device is the one the user confirmed with
+# bin/confirm-build.sh. Outside a session (the user's terminal, this toolkit's
+# tests) there is no session id and nothing is checked. The skill's hook
+# refuses a call that changes HOME or the session id around driver.sh, and
+# install.sh's permission rule keeps Claude's file tools out of the folder the
+# confirmation lives in.
+_build_gate() {
+  [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || return 0
+  local d info
+  d=$(_dev) || return 1
+  info=$(_ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" 2>/dev/null)
+  printf '%s\n' "$info" | python3 "$HERE/buildgate.py" check "$APP_ID" "$d"
+}
+
 _journeys_starting_here() {  # _journeys_starting_here <dir> <failed-file>
   local h; h=$(mktemp "${TMPDIR:-/tmp}/md-here.XXXXXX") || return 0
   _hier > "$h" 2>/dev/null || { rm -f "$h"; return 0; }
@@ -1259,6 +1274,7 @@ except Exception: print("")')
   expect-cmd) _expect_cmd "${2:?usage: $0 expect-cmd <command> [timeout]}" "${3:-30}" ;;
   settle)   _settle "${2:-10}" ;;
   script)   shift
+            _build_gate || exit 6
             # --steps runs a sequence with no file. SKILL.md has always said to
             # "recompose units on the command line", and without this there is
             # no way to: with file names only, trying a variant means writing a

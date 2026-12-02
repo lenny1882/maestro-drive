@@ -279,6 +279,10 @@ directory. The user clears a lock in their own terminal, or with a `!` command:
 ~/.claude/skills/maestro-drive/bin/unlock.sh <session-id>  # clear one
 ```
 
+When it writes the lock, the `post` half also stops the bridge helper this
+session started, if one is running: the helper runs shell outside the sandbox
+and could otherwise delete the lock.
+
 It also refuses, while locked, the `maestro-mac` MCP tools that act (`run`,
 `run_on_cloud`, `open_maestro_viewer`), starting the bridge helper, and any Bash
 call that names the bridge's directory.
@@ -286,6 +290,44 @@ call that names the bridge's directory.
 `install.sh` registers both halves; `pre` on the matcher
 `Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|mcp__maestro-mac__.*|mcp__maestro-bridge__.*`,
 `post` on `Bash`.
+
+### Permission rules — `permissions.deny`
+
+`install.sh` adds two Claude Code permission rules, and `uninstall.sh` removes
+them (BACKLOG item 185):
+
+```json
+"Edit(~/.local/state/maestro-drive/**)",
+"Edit(~/.claude/skills/maestro-drive/**)"
+```
+
+An `Edit` rule covers every Claude tool that edits files (Write, Edit,
+MultiEdit, NotebookEdit), in every permission mode. So no Claude session can
+clear a journey lock, write a build confirmation, or change the installed
+scripts and hooks. Your own commands are not affected: `unlock.sh`,
+`confirm-build.sh` and `install.sh`, run in your terminal or as `!` commands,
+still write both folders. Measured on 2 Dec 2026: the rule refused the Write
+tool in a running session in auto mode, and a `!` command wrote the same folder.
+
+### The build gate — `bin/confirm-build.sh`
+
+In a Claude session, `driver.sh script` runs no journey until the build
+installed on the device is the one you confirmed (BACKLOG item 182). Confirm it
+from the project directory, in your terminal or as a `!` command:
+
+```sh
+DEV=<udid> ~/.claude/skills/maestro-drive/bin/confirm-build.sh release/3.49
+```
+
+It prints what the platform reports about the installed app and records it in
+`~/.local/state/maestro-drive/builds/<app-id>@<udid>.json`. On a simulator the
+record is the bundle's path, the executable's time, the version and the build
+number, so any rebuild or reinstall needs confirming again; on a phone it is the
+version and build number only. The text after the command is a note for you
+(branch, commit, flavour); it is shown back, not checked. `--show` lists what
+is confirmed. Outside a Claude session (your terminal, the test suite) nothing
+is checked. The journeys-first hook refuses a call that changes `HOME` or the
+session id around `driver.sh`, which is what the gate reads.
 
 ### `rig-down-on-end.sh` — SessionEnd
 

@@ -1239,7 +1239,7 @@ echo "installer"
 printf '%s\n' '{"hooks":{
   "Stop":[{"hooks":[{"type":"command","command":"someone-elses-thing"}]}],
   "PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"someone-elses-bash-thing"}]}]
-}}' > "$CLAUDE_DIR/settings.json"
+},"permissions":{"deny":["mcp__someone__else"],"defaultMode":"auto"}}' > "$CLAUDE_DIR/settings.json"
 
 # $HOME/.claude.json is where mcpServers live. It is seeded with another
 # package's server and with the project records and auth-shaped keys the real
@@ -1252,6 +1252,22 @@ printf '%s\n' '{
 
 "$REPO/install.sh" --link --yes >"$TMP/out" 2>&1 \
   && ok "installs" || no "installs" "$(tail -8 "$TMP/out")"
+# The permission rules that keep Claude's file tools off the state folder and
+# the installed skill (item 185). HOME and CLAUDE_DIR are both under $TMP, so
+# the state folder is written ~/ and the skill folder too when it is under HOME.
+want_state="Edit(~/.local/state/maestro-drive/**)"
+case "$CLAUDE_DIR" in "$HOME"/*) want_skill="Edit(~/${CLAUDE_DIR#"$HOME"/}/skills/maestro-drive/**)" ;;
+  *) want_skill="Edit(/$CLAUDE_DIR/skills/maestro-drive/**)" ;; esac
+jq -e --arg a "$want_state" --arg b "$want_skill" \
+   '.permissions.deny as $d | ($d | index($a)) and ($d | index($b)) and ($d | index("mcp__someone__else"))
+    and .permissions.defaultMode == "auto"' "$CLAUDE_DIR/settings.json" >/dev/null \
+  && ok "denies Claude's file tools the state folder and the installed skill, keeping the user's rules (item 185)" \
+  || no "denies Claude's file tools the state folder and the installed skill, keeping the user's rules (item 185)" \
+       "$(jq -c '.permissions' "$CLAUDE_DIR/settings.json")"
+"$REPO/install.sh" --link --yes >/dev/null 2>&1
+jq -e '[.permissions.deny[] | select(contains("maestro-drive"))] | length == 2' "$CLAUDE_DIR/settings.json" >/dev/null \
+  && ok "re-installing does not repeat the permission rules" \
+  || no "re-installing does not repeat the permission rules" "$(jq -c '.permissions.deny' "$CLAUDE_DIR/settings.json")"
 grep -q "someone-elses-thing" "$CLAUDE_DIR/settings.json" \
   && ok "leaves other packages' entries alone" || no "leaves other packages' entries alone" "removed them"
 [ -L "$CLAUDE_DIR/skills/maestro-drive" ] \
@@ -1390,6 +1406,11 @@ jq -e '.mcpServers["someone-elses-server"] and .projects["/some/path"]
   "$HOME/.claude.json" >/dev/null \
   && ok "uninstall leaves other servers and account state alone" \
   || no "uninstall leaves other servers and account state alone" "$(jq -c 'keys' "$HOME/.claude.json")"
+jq -e '([.permissions.deny[]? | select(contains("maestro-drive"))] | length == 0)
+       and (.permissions.deny | index("mcp__someone__else")) and .permissions.defaultMode == "auto"' \
+  "$CLAUDE_DIR/settings.json" >/dev/null \
+  && ok "uninstall removes the permission rules and keeps the user's own (item 185)" \
+  || no "uninstall removes the permission rules and keeps the user's own (item 185)" "$(jq -c '.permissions' "$CLAUDE_DIR/settings.json")"
 
 echo "upgrading from the old name (item 98)"
 # The package was maestro-remote-mac until item 98. An upgrade across the

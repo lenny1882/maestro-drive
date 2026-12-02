@@ -4239,6 +4239,9 @@ Also refused while locked: the `maestro-mac` MCP tools that act (`run`, `run_on_
 `open_maestro_viewer`), starting the bridge helper, and Bash calls naming the bridge directory; five
 more tests, of which the two for the MCP tools failed against the first version (the bridge-directory
 call was already refused, because the word `maestro` is on the list).
+Later the same day: when the lock is written, the post hook also stops the bridge helper this session
+started (`bridge-mcp.py --stop`, found the way the SessionEnd hook finds it), so a helper started before
+the failure cannot be used to delete the lock. One test, which fails against the previous hook.
 
 Changed from the to-do: the lock is per session, not per device, because the hook knows the session
 and not the device; another session's driving is unaffected. Limits: the lock's safety rests on
@@ -4274,3 +4277,139 @@ The rest are cut to the instruction, with the evidence left in `reference/drivin
 `reference/driving-discipline.md`: the empty-PIN symptom, the docs mirror, and the 21 `nohup`
 attempts. References to rule numbers were updated in `driver-api.md`, `driving.md` and
 `driving-discipline.md`, and in `SKILL.md` itself.
+
+## 185. No place is known where only the user can write a switch the toolkit reads — **DONE**
+
+**What.** Items 180, 181, 182 and 184 each need a value that Claude cannot set: an exemption, a lock,
+a build confirmation. Claude's Bash calls are sandboxed with a write allowlist, but the `maestro-bridge`
+helper writes outside the sandbox, and it is not established that every session that uses the skill
+runs sandboxed.
+
+**Why.** A switch Claude can write is a switch Claude will set.
+
+**To do.** Measure, from a sandboxed Bash call, from the bridge helper, and from an unsandboxed
+session, which of these each can write: a path under `~/.config/maestro-drive/`, under `~/.claude/`
+outside the sandbox allowlist, and on the Mac outside the dispatcher's reach once item 183 exists. Pick
+the location that only a command run in the user's own terminal can write, and write it into
+`reference/setup.md`. If none exists, say so here; 180–182 then rely on item 183's dispatcher refusing
+writes to the Mac-side location.
+
+**Measured 2 Dec 2026, on the machine running the skill.**
+
+- A sandboxed Bash call cannot write under the home directory: `~/.config/maestro-drive/`,
+  `~/.claude/<new dir>/` and `~/` itself all refuse with "Read-only file system". It cannot run
+  `sudo` either (the sandbox strips the setuid bit).
+- The Write tool created `~/.config/maestro-drive/probe` with no prompt in auto mode. The machine's
+  own notes say the Edit and Write tools also reach `~/.claude/settings.json` and `~/.claude/hooks/`.
+  That was not tested here, because the test would change the settings; whether a settings edit
+  prompts in auto mode is the open question.
+- The bridge helper runs any script outside the sandbox while it is started (`remote/bridge.sh`
+  header: "It is arbitrary shell on this machine"). While it runs, every path the user can write,
+  Claude can write.
+- A sandboxed Bash call can read `~/.ssh/id_rsa` and other private keys, and `SSH_AUTH_SOCK` points
+  at the user's agent. A restricted key for item 183 is therefore bypassed by using another key,
+  unless reads of the user's keys and the agent socket are denied to Claude's sessions.
+
+So no path in the user's home is user-only: a file the user can write, Claude can write through the
+Write tool or the bridge, and a hook or permission rule that forbids it lives in `settings.json`,
+which the Write tool may reach.
+
+**Measured 2 Dec 2026, a Claude Code deny rule instead of `/etc`.** The user preferred not to use
+`/etc`. With `"Edit(~/.local/state/maestro-drive/probe/**)"` added to `permissions.deny` in
+`~/.claude/settings.json` during a running session in auto mode:
+- the Write tool on `probe/claude` was refused at once ("File is in a directory that is denied by
+  your permission settings") and no file was written, so a permissions edit takes effect mid-session;
+- the user's own `!` command created `probe/bang`, so the rule does not touch the user's commands.
+
+The docs (code.claude.com/docs/en/permissions) say "`Edit` rules apply to all built-in tools that edit
+files" and "Deny rules block in every mode, including `bypassPermissions`".
+
+The rule holds only if a session cannot remove it or run shell outside the sandbox. Per the docs,
+these run outside the sandbox and a session can create them with the Write tool:
+- hooks, `statusLine` and `apiKeyHelper` in any `settings.json`;
+- MCP servers in `~/.claude.json` or a project `.mcp.json`;
+- `!` commands in skills under `~/.claude/skills/` or a project's `.claude/skills/`;
+- plugins under `~/.claude/plugins/`.
+
+The bridge helper also runs shell outside the sandbox. So the deny set must cover all of those files
+as well as the lock and confirmation folder, and the bridge server must not be registered by default.
+
+Not tested:
+- the same rule on `~/.claude/settings.json` itself;
+- whether a skill's `!` commands run inside the sandbox.
+
+**What would hold.** A file Claude's processes cannot write by any route is one the user's account
+cannot write either: owned by root, written only through `sudo`. The sandbox blocks `sudo`; the
+bridge runs without a terminal, so `sudo` there needs either a password it does not have or a
+`NOPASSWD` rule. Shape:
+
+- Exemption (180, 184) and build confirmation (182): files under a root-owned directory such as
+  `/etc/maestro-drive/`, written by a small command the user runs with `sudo` in their own terminal.
+  The toolkit only reads them.
+- Lock on failure (181): the failure has to be recorded where Claude cannot delete it. A file under
+  the user's home can be deleted through the bridge. It needs either the root-owned directory with a
+  setuid-free writer that only appends (not possible without root), or the Mac-side record through
+  item 183's dispatcher, which offers no verb to delete it. The user's clear is then a `sudo` stamp
+  locally, or a command over the user's own key on the Mac.
+- Item 183 holds only if Claude's sessions cannot read the user's other keys or use the agent:
+  `sandbox.filesystem.denyRead` on `~/.ssh` (except the Claude key) and no `SSH_AUTH_SOCK` in the
+  sandbox, and the bridge refusing ssh with any other key. Those settings live in `settings.json`,
+  so the open question above applies to them too.
+
+**Still open.** Whether this machine's `sudo` asks for a password (a `NOPASSWD` rule would let the
+bridge write the root-owned files). Whether Claude Code prompts for an edit to its own
+`settings.json` in auto mode.
+
+**Done, 2 Dec 2026.** The user chose Claude Code permission rules over a root-owned `/etc` directory,
+scoped to maestro-drive. `install.sh` adds `Edit(~/.local/state/maestro-drive/**)` and
+`Edit(~/.claude/skills/maestro-drive/**)` to `permissions.deny`; `uninstall.sh` removes them and keeps
+the user's own rules. Locks (181) and build confirmations (182) live under the first; the second covers
+the installed scripts and hooks. Measured: the Write tool is refused there in a running session in auto
+mode; the user's `!` commands are not. `reference/setup.md` describes both. Three package tests; the two
+that check install fail against the previous installer (the uninstall one passes either way, since the
+old installer never added the rules).
+
+Left open, on the user's decision to keep the rules to maestro-drive: a session can still edit
+`~/.claude/settings.json` to remove the rules or the hooks, or add a hook, MCP server or skill that runs
+outside the sandbox. All 254 transcripts on this machine were checked: no maestro-drive session edited
+Claude's config. The 8 edits to `settings.json` came from two other sessions. Seven followed something
+the user asked for or picked. The eighth (`cleanupPeriodDays`) was ordered by the user's Stop hook
+`check-write-handoff.sh`, which turns any `!` command that writes a file into an order for Claude to do
+the write. While a journey lock is held, the bridge helper is stopped and cannot be started again (181).
+
+## 182. A session drives whatever build is installed without the user choosing it — **DONE**
+
+**What.** `preflight.sh` prints "is that the code under test?" with the installed build's date against
+the checkout's newest commit, and `SKILL.md:365` says to ask before building. In the eleven
+transcripts, 3 sessions tested a build or branch the user had not chosen and 7 made a choice of
+build, branch, device or test scope without asking. On 2 Dec 2026 a session drove a 12 Nov build for
+30 minutes before the user named the release branch.
+
+**Why.** A run against the wrong build answers nothing, and costs the whole run.
+
+**To do.**
+- `driver.sh` refuses action verbs until the installed build matches a confirmation the user has
+  written: commit, flavour and device. `preflight.sh` prints what it would confirm and the command for
+  the user to run.
+- `build.sh` refuses a branch or commit the user has not confirmed the same way.
+- The confirmation lives where item 185 says only the user can write. `BUILD_MARKER` is used when set,
+  so the check is of the installed bundle, not only its date.
+- Tests: driving refused with no confirmation, with a stale one, and with one for another device.
+
+**Done, 2 Dec 2026.** In a Claude session, `driver.sh script` checks the installed build with
+`bin/buildgate.py` before any journey, `--steps` included. It refuses with exit 6 when no build is
+confirmed for that app and device, or when the installed one differs. The refusal names what differs and
+gives the user's command. The user confirms with `bin/confirm-build.sh [note]`, in their terminal or as a
+`!` command. It reads `platform.sh installed-info` and writes
+`~/.local/state/maestro-drive/builds/<app>@<device>.json`, which item 185's rule keeps Claude's file
+tools out of. The fingerprint is what the platform reports: on a simulator the bundle path, the
+executable time, the version and the build; on a phone the version and build. Outside a session there
+is no session id and nothing is checked, which keeps the user's terminal and the test suite unaffected.
+The journeys-first hook refuses `HOME=`, `CLAUDE_CODE_SESSION_ID=`, `env -i`, `env -u` and `unset`
+around `driver.sh`. `preflight.sh` prints the confirmed build and the command. Documented in `SKILL.md`
+rule 3 and step 5, the scripts table, and `reference/setup.md`. Twelve tests; the eight that check a
+refusal fail against the previous code.
+
+Changed from the to-do: the user's note (branch, commit, flavour) is shown back, not checked, because
+the installed bundle does not carry its commit unless `BUILD_MARKER` is set. The `build.sh` half moved
+to item 187.

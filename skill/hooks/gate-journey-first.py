@@ -122,8 +122,19 @@ def verdict_on_calls(text, cwd, where):
     return None
 
 
+# The build gate (item 182) runs only in a Claude session and reads the user's
+# confirmation from under $HOME, so a call that changes either is getting round
+# it: `HOME=...`, `CLAUDE_CODE_SESSION_ID=...`, `env -i`, `env -u`, `unset`.
+ENV_GAME = re.compile(
+    r"(^|[\s;&|(])(HOME|CLAUDE_CODE_SESSION_ID)=|\benv\s+(-\S*\s+)*-[a-zA-Z]*[iu]|"
+    r"\b(unset|export)\s+[^;&|]*\b(HOME|CLAUDE_CODE_SESSION_ID)\b|--ignore-environment|--unset")
+
+
 def verdict_on_text(text, where):
-    """Rules 3 and 5."""
+    """Rules 3 and 5, and the build gate's environment."""
+    if "driver.sh" in text and ENV_GAME.search(text):
+        return ("%s changes HOME or the session id, or clears the environment, around "
+                "driver.sh; the build the user confirmed is read from them" % where)
     if "driver.sh" in text and COORDS.search(text):
         return "%s taps or swipes literal coordinates through driver.sh" % where
     if PORTS.search(text) and NETTOOL.search(text):

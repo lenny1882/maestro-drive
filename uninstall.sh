@@ -63,7 +63,7 @@ elif [ ! -f "$SETTINGS" ]; then
 elif ! jq empty "$SETTINGS" 2>/dev/null; then
   warn "$SETTINGS is not valid JSON — leaving it untouched."
   warn "Remove the hook entries whose command contains '$OWNS' by hand."
-elif confirm "  Remove this package's hook entries?"; then
+elif confirm "  Remove this package's hook entries and permission rules?"; then
   cp "$SETTINGS" "$SETTINGS.bak-uninstall"
   tmp=$(mktemp)
   # Every name the package has had — see LEGACY_OWNS in manifest.sh. An install
@@ -77,6 +77,13 @@ elif confirm "  Remove this package's hook entries?"; then
       | .hooks |= with_entries(select((.value | type) != "array" or (.value | length) > 0))
       | (if (.hooks // null) == {} then del(.hooks) else . end)
     else . end
+    | if (.permissions.deny | type) == "array" then
+        .permissions.deny |= map(select(
+          (type == "string" and startswith("Edit(")
+           and (. as $r | any($names[]; . as $n | $r | contains($n)))) | not))
+        | (if .permissions.deny == [] then del(.permissions.deny) else . end)
+        | (if .permissions == {} then del(.permissions) else . end)
+      else . end
   ' "$SETTINGS" > "$tmp" && mv "$tmp" "$SETTINGS"
   ok "cleaned; previous file saved as $SETTINGS.bak-uninstall"
 else
