@@ -4,7 +4,8 @@
 # journey-lock.py beside this file:
 #
 #   journey-lock.sh post   PostToolUse, matcher Bash
-#   journey-lock.sh pre    PreToolUse, matcher Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob
+#   journey-lock.sh pre    PreToolUse, matcher Bash, the file tools, and the
+#                          maestro-mac and maestro-bridge MCP tools
 #
 # Fails closed for `pre`: with no python3 it cannot tell whether a lock is
 # held, so if any lock exists it refuses the call. `post` with no python3

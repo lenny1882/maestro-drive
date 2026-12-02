@@ -4235,6 +4235,10 @@ terminal are unaffected and nothing in a Bash call can switch it off.
   screen the run stopped on.
 - `SKILL.md` rule 8, `reference/driving-discipline.md` and `reference/setup.md` say so.
 Thirty-one tests (28 lock, 2 marker, 1 start screen); all fail against the previous code.
+Also refused while locked: the `maestro-mac` MCP tools that act (`run`, `run_on_cloud`,
+`open_maestro_viewer`), starting the bridge helper, and Bash calls naming the bridge directory; five
+more tests, of which the two for the MCP tools failed against the first version (the bridge-directory
+call was already refused, because the word `maestro` is on the list).
 
 Changed from the to-do: the lock is per session, not per device, because the hook knows the session
 and not the device; another session's driving is unaffected. Limits: the lock's safety rests on

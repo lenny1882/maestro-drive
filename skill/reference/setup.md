@@ -279,8 +279,13 @@ directory. The user clears a lock in their own terminal, or with a `!` command:
 ~/.claude/skills/maestro-drive/bin/unlock.sh <session-id>  # clear one
 ```
 
+It also refuses, while locked, the `maestro-mac` MCP tools that act (`run`,
+`run_on_cloud`, `open_maestro_viewer`), starting the bridge helper, and any Bash
+call that names the bridge's directory.
+
 `install.sh` registers both halves; `pre` on the matcher
-`Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob`, `post` on `Bash`.
+`Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|mcp__maestro-mac__.*|mcp__maestro-bridge__.*`,
+`post` on `Bash`.
 
 ### `rig-down-on-end.sh` — SessionEnd
 

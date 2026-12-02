@@ -1266,7 +1266,7 @@ jq -e '[.hooks.PreToolUse[]?.hooks[]?.command] | any(endswith("hooks/gate-journe
   && ok "registers the PreToolUse gate hook" \
   || no "registers the PreToolUse gate hook" "not in settings.json"
 
-jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob") | .hooks[].command] | any(endswith("hooks/journey-lock.sh pre"))' \
+jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|mcp__maestro-mac__.*|mcp__maestro-bridge__.*") | .hooks[].command] | any(endswith("hooks/journey-lock.sh pre"))' \
   "$CLAUDE_DIR/settings.json" >/dev/null \
   && ok "registers the journey lock on Bash and the file tools (item 181)" \
   || no "registers the journey lock on Bash and the file tools (item 181)" "$(jq -c '.hooks.PreToolUse' "$CLAUDE_DIR/settings.json")"

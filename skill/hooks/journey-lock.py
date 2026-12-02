@@ -47,6 +47,7 @@ LOCKED_BASH = re.compile(
     r"prefs\.sh|start\.sh|journey\.sh|ssh|scp|rsync|xcrun|simctl|xcodebuild|flutter|"
     r"maestro|adb|emulator|idb|pkill|killall)\b")
 SOURCE_DIRS = ("bin", "runners", "remote", "hooks", "lib")
+MCP_ACTING = {"run", "run_on_cloud", "open_maestro_viewer"}
 SOURCE_REF = re.compile(r"(?:skills/maestro-drive|maestro-drive/skill)/(?:%s)/([^\s'\";|&)]*/)*([^\s'\";|&)/]*)"
                         % "|".join(SOURCE_DIRS))
 
@@ -184,7 +185,16 @@ def pre(payload):
     except Exception:
         rec = {"journey": "?", "line": 0, "session": payload.get("session_id", "")}
 
+    # The device MCP tools that act, and starting the bridge helper (which
+    # runs any shell outside the sandbox), are driving by another route.
+    if tool.startswith("mcp__maestro-mac__") and tool.split("__")[-1] in MCP_ACTING:
+        return refuse(rec, "this Maestro tool acts on the device")
+    if tool.startswith("mcp__maestro-bridge__") and inp.get("action") == "start":
+        return refuse(rec, "starting the bridge helper")
+
     if tool == "Bash":
+        if re.search(r"maestro-bridge|BRIDGE_DIR", cmd):
+            return refuse(rec, "this command reaches the bridge helper")
         if "driver.sh" in cmd and not driver_calls_read_only(cmd):
             return refuse(rec, "this driver.sh call acts on the app")
         # The toolkit's own name contains "maestro"; only other mentions count.

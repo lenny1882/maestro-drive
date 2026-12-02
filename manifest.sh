@@ -71,8 +71,10 @@ RIGDOWN_CMD="bash $HOOK_DIR/rig-down-on-end.sh"
 LOCKPRE_CMD="bash $HOOK_DIR/journey-lock.sh pre"
 LOCKPOST_CMD="bash $HOOK_DIR/journey-lock.sh post"
 # The journey lock (BACKLOG item 181) has to see the file tools as well as
-# Bash: Write and Edit reach the lock directory, and Read reaches the source.
-LOCK_MATCHER="Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob"
+# Bash: Write and Edit reach the lock directory, Read reaches the source, and
+# the maestro-mac and maestro-bridge MCP tools drive or run shell by another
+# route.
+LOCK_MATCHER="Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|mcp__maestro-mac__.*|mcp__maestro-bridge__.*"
 
 # Reads the stripped settings.json on stdin and adds this package's entries.
 #

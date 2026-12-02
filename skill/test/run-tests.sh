@@ -5746,6 +5746,20 @@ for c in "$D tree" "$D find '^SUBMIT\$' --explain" "$D nodes | head" "$D shot /x
          "cat ~/.claude/skills/maestro-drive/reference/journeys.md"; do
   [ "$(lpre s-fail Bash "$c")" = 0 ] && ok "locked: still allowed: $c" || no "locked: still allowed: $c" "refused"
 done
+lmcp(){ # lmcp <session> <tool> <json-input>
+  printf '{"session_id":"%s","cwd":"/p","tool_name":"%s","tool_input":%s}' "$1" "$2" "$3" \
+    | MD_LOCK_DIR="$LK" bash "$LOCKH" pre >/dev/null 2>&1; echo $?
+}
+[ "$(lmcp s-fail mcp__maestro-mac__run '{"device_id":"x","yaml":"- tapOn: Go"}')" = 2 ] \
+  && ok "locked: the maestro-mac run tool is refused" || no "locked: the maestro-mac run tool is refused" "passed"
+[ "$(lmcp s-fail mcp__maestro-mac__inspect_screen '{"device_id":"x"}')" = 0 ] \
+  && ok "locked: inspect_screen still allowed" || no "locked: inspect_screen still allowed" "refused"
+[ "$(lmcp s-fail mcp__maestro-bridge__bridge '{"action":"start"}')" = 2 ] \
+  && ok "locked: starting the bridge helper is refused" || no "locked: starting the bridge helper is refused" "passed"
+[ "$(lmcp s-fail mcp__maestro-bridge__bridge '{"action":"stop"}')" = 0 ] \
+  && ok "locked: stopping the bridge helper is allowed" || no "locked: stopping the bridge helper is allowed" "refused"
+[ "$(lpre s-fail Bash 'echo x > /tmp/maestro-bridge-ab12/control')" = 2 ] \
+  && ok "locked: a Bash call into the bridge directory is refused" || no "locked: a Bash call into the bridge directory is refused" "passed"
 [ "$(lpre s-fail Read "$HOME/.claude/skills/maestro-drive/bin/resolve.py")" = 2 ] \
   && ok "locked: the Read tool on the toolkit's source is refused" \
   || no "locked: the Read tool on the toolkit's source is refused" "passed"
