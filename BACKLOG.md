@@ -29,12 +29,14 @@
 - **164.** Maestro 2.12.1 lists no phone, confirmed on a second phone and iOS 26.5.2.
 - **165.** Three phone states get a generic message or none: flat, landscape, untrusted certificate.
 - **166.** `scrollto` reported not found while the matching chips were on screen.
+- **178.** A full-screen wrapper beside a 1/3-scale marker makes `resolve.py` refuse the marker.
+- **179.** `type` into a PIN field fails its check against the unscaled tap point.
 
 Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried against the
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
 skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass on 2.12.1.
 
-Next item number: 163.
+Next item number: 180.
 
 Finished items are in `BACKLOG-DONE.md`.
 
@@ -881,4 +883,43 @@ names neither the cause nor the fix.
 
 **To do.** Call `_pick_host` at the top of `_push` and `_pull`, as `_ssh` does, and add a test that pushes
 with three aliases and no prior `_ssh`.
+
+## 178. A full-screen wrapper beside a 1/3-scale marker makes `resolve.py` refuse the marker — **OPEN, raised 2 Dec 2026**
+
+**What.** A Flutter store/PIN login screen, iPhone 16 (393x852), with a store picked from a dropdown. The tree
+puts the screen in 1/3 space: the container's first child is the marker `0,0 131x284`, and SUBMIT reports
+`15,175 99x16` (true `46,525 299x48`). One sibling of the marker is the store dropdown's wrapper, whose own frame
+reports `0,0 393x852`, while its children are in 1/3 space like the rest (`15,117 99x18` for the store field).
+`refute_marker` (item 102, `skill/bin/resolve.py:108`) finds that wrapper outside the marker and refuses it:
+`a sibling at 0,0 393x852 lies outside it, so the siblings are not in its 1/3 space`. Every node on the screen
+then resolves at a third of its true position, so `tapon "^SUBMIT$"` and the PIN field's tap land on empty
+space. The same login journeys passed on 5 Nov 2026 against an earlier build of the same app; the newer build's
+store field gained a trailing button inside that wrapper.
+
+**Why.** No journey gets past login on that screen. A session driving it had no way through but raw
+coordinates, which the journeys and the coordinate hook both forbid.
+
+**To do.** In `refute_marker`, skip a sibling whose frame is the whole screen at the origin: a full-screen
+container says nothing about the space its contents use, and its children are checked when the walk reaches
+them. Keep refusing a sibling that is outside the marker and smaller than the screen. Add a fixture from this
+screen's hierarchy to `skill/test/fixtures` and a test that SUBMIT resolves to `46,525 299x48`, next to the
+existing item 102 tests, which must still refuse the XS Max `1242x2688` case.
+
+## 179. `type` into a PIN field fails its check against the unscaled tap point — **OPEN, raised 2 Dec 2026**
+
+**What.** On the screen in item 178, `type "^Enter The PIN$" ${APP_PIN}` failed with `typed: "…" did not land
+as typed: the field at the tapped point holds "(empty)"`. Nothing had focus, so `typed.py` took the `by_point`
+path with the point `_type` tapped, which was the unscaled one from item 178. In the tree read for the check the
+PIN field reported as `textfield` (element type 49) holding its hint, so the secure-field exemption, which
+tests for type 50 only, did not apply. In a later run of `00-login-store-set.journey` the same field reported
+as `securefld` holding `•••••` after the type step, and the journey still stopped at that step; the filtered
+output of that run does not show whether `typed.py` or the tap failed it.
+
+**Why.** A login journey fails at its PIN step whether or not the PIN arrived, and the message blames a missed
+tap without saying whether the field was secure.
+
+**To do.** Fix item 178 first and rerun the login journey: if the tap lands, the check may pass with no change
+here. If it still fails, capture the hierarchy `typed.py` reads at that moment, and treat a field as secure
+when it is type 50 or its value is all `•`, in both the focused and the `by_point` paths, with a test for
+each.
 
