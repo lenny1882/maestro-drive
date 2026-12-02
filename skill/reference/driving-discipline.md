@@ -1,6 +1,6 @@
 # Driving discipline
 
-How to *use* this toolkit well. The rules that matter most in `SKILL.md` are the
+How to *use* this toolkit well. The rules at the top of `SKILL.md` are the
 terse version, read before the first tap; this is the fuller account with the
 evidence behind each one, and the home for the next such lesson.
 
@@ -11,7 +11,7 @@ not reach the next repo and it is not read at the moment it is needed — a memo
 loaded at session start is not in front of you when the screen is, and a rule
 loaded that way does not stop a covered screen being hand-walked. So:
 
-- A load-bearing rule goes into `SKILL.md`'s "The rules that matter most" — that
+- A load-bearing rule goes into `SKILL.md`'s "The rules, before anything else" — that
   is the text read immediately before driving.
 - The fuller reasoning, and any lesson not weighty enough for that list, goes
   here.
@@ -98,3 +98,17 @@ needed: reaching for a screenshot to see a stalled dropdown is caught — a
 screenshot is for appearance, not locating — and the tap is retried instead.
 That is the whole argument for keeping these here and in the rules, rather than
 in a memory that is loaded and forgotten.
+
+## Evidence behind the shorter rules
+
+- **Credentials (`SKILL.md` rule 10).** `bin/config.sh` exports `APP_*` into the
+  script that sources it, not into the session's shell. A hand-built command with
+  `${APP_PIN}` in it sent an empty string four times, and the app answered "please
+  enter the pin" as if the field were broken: a tooling fault that reads as an app
+  defect.
+- **Testing before reporting impossible (rule 13).** The shipped docs mirror said
+  iOS physical devices were unsupported; the binary drove one. The mirror and the
+  skill's own assumptions are not authority over a test on the connected device.
+- **Residency (rule 12).** `nohup … &` returns a pid, prints nothing wrong, and is
+  dead by the next call; measured over 21 attempts. `reference/connection.md` has
+  the measurements and the two mechanisms that do survive.

@@ -4244,3 +4244,33 @@ Changed from the to-do: the lock is per session, not per device, because the hoo
 and not the device; another session's driving is unaffected. Limits: the lock's safety rests on
 Claude not being able to edit `~/.claude/settings.json` to remove the hook, which is item 185's open
 question; and a session can still call another tool the list does not name.
+
+## 186. `SKILL.md` puts its rules at line 711 and some contradict the enforcement — **DONE**
+
+**What.** "The rules that matter most" starts at line 711 of 879, after the setup sections. Rule 4
+offered `--anyway` and rule 7 listed source as a way to read state; both are rewritten in the working
+tree, with `reference/journeys.md` and `reference/driving.md`. The skill says nothing against stopping
+to ask about what the session can decide, or stopping with gaps it can close.
+
+**Why.** Prose is not enforcement, but prose that permits what the tools refuse invites a session to
+look for the way round.
+
+**To do.** Move the rules to the top, cut each to what the tools enforce after 180–184 and say that
+the tool refuses the rest, and add the two missing rules.
+
+**Done, 2 Dec 2026.** The rules are now the first section of `SKILL.md`, "The rules, before anything
+else", ahead of the setup sections. It opens by saying the hooks refuse most of them, with no override,
+and that a refusal is the answer. Each enforced rule names its item:
+- rule 1: journeys only (items 180, 184);
+- rule 2: report a failure and stop (item 181).
+
+Two new rules:
+- rule 3: ask the user only for the build, branch, device and what to do after a failure, and look
+  everything else up;
+- rule 4: finish every step the rules allow, and do not hand back a step the session could run.
+
+The rest are cut to the instruction, with the evidence left in `reference/driving.md` and
+`reference/connection.md`. What had no other home went into a new closing section of
+`reference/driving-discipline.md`: the empty-PIN symptom, the docs mirror, and the 21 `nohup`
+attempts. References to rule numbers were updated in `driver-api.md`, `driving.md` and
+`driving-discipline.md`, and in `SKILL.md` itself.

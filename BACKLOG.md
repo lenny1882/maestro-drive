@@ -30,7 +30,6 @@
 - **182.** A session drives whatever build is installed without the user choosing it.
 - **183.** Any session can run any shell command on the Mac.
 - **185.** No place is known where only the user can write a switch the toolkit reads.
-- **186.** `SKILL.md` puts its rules at line 711 and some contradict the enforcement.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
@@ -44,7 +43,7 @@ in). In order of work:
    gate).
 5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
-7. **184** (hook fixes, done) and **186** (`SKILL.md`).
+7. **184** (hook fixes, done) and **186** (`SKILL.md`, done).
 
 Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried against the
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
@@ -983,16 +982,3 @@ bridge runs without a terminal, so `sudo` there needs either a password it does 
 **Still open.** Whether this machine's `sudo` asks for a password (a `NOPASSWD` rule would let the
 bridge write the root-owned files). Whether Claude Code prompts for an edit to its own
 `settings.json` in auto mode.
-
-## 186. `SKILL.md` puts its rules at line 711 and some contradict the enforcement — **OPEN, raised 2 Dec 2026**
-
-**What.** "The rules that matter most" starts at line 711 of 879, after the setup sections. Rule 4
-offered `--anyway` and rule 7 listed source as a way to read state; both are rewritten in the working
-tree, with `reference/journeys.md` and `reference/driving.md`. The skill says nothing against stopping
-to ask about what the session can decide, or stopping with gaps it can close.
-
-**Why.** Prose is not enforcement, but prose that permits what the tools refuse invites a session to
-look for the way round.
-
-**To do.** Move the rules to the top, cut each to what the tools enforce after 180–184 and say that
-the tool refuses the rest, and add the two missing rules.

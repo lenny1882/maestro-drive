@@ -366,7 +366,7 @@ Two ways a frame reported as an ordinary visible element cannot be tapped:
 screen, or one at or below the top of the keyboard, exits 5 with the reason,
 and `find` prints `!!` against the offending match. `--anyway` overrides it,
 for this repo's own tests only; a session driving an app reports the refusal
-instead (`SKILL.md` rule 4).
+instead (`SKILL.md` rule 6).
 Deriving the keyboard's top edge needs one filter — the prediction bar carries
 a scroll extent of `402x1245` at `y=-62`, and taking the minimum without
 discarding frames taller than the screen puts the "keyboard" over everything.

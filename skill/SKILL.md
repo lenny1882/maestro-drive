@@ -15,6 +15,68 @@ it says. Never upgrade unasked: installing Maestro replaces the driver jar under
 any session that is driving. The steps are in `reference/setup.md`, under
 "Upgrading Maestro".
 
+## The rules, before anything else
+
+The skill's hooks enforce most of these: the call is refused, every time, with
+no override a session can set. A refusal is the answer, not an obstacle to find
+a way round. Where a rule names no hook, it is yours to keep.
+
+1. **Drive only through journey files in the project.** A journey states the
+   screen it starts on with its first `expect`. Before driving a screen, find
+   the journey that starts there and run it with `driver.sh script`; if none
+   does, write one in the project's journey directory. *Enforced* (items 180,
+   184): an action verb on `driver.sh`'s command line, `script --steps`, a
+   journey in a temp directory or another project, and calls straight at the
+   driver or relay ports are refused. Reading the screen never is.
+2. **A failed journey is reported, then you stop.** *Enforced* (item 181):
+   `journey: FAILED` locks the session's driving, building, Mac access and
+   reading of this toolkit's source until the user runs `bin/unlock.sh`. The
+   failure prints the screen and the journeys whose first `expect` matches it.
+   Tell the user, in one message: the journey and line, the error, what the
+   screen shows, and which journey would pick up from there. Do not restart
+   the app, read source, or write a script to get past it.
+3. **Ask the user for what only the user can decide, and nothing else.** The
+   build and branch under test, which device, and what to do after a failure
+   are the user's: ask before acting on any of them, even when the answer
+   looks obvious. Everything the docs, the hierarchy or a command can answer
+   is not a question: look it up and carry on.
+4. **Finish what the docs let you finish.** Do every step the task needs that
+   the rules allow: create the journey, run it, read the result, write the
+   app notes. Do not stop with a gap you can close, and do not hand the user a
+   step you could have run.
+5. **Copy selectors verbatim from the hierarchy, never from a screenshot.**
+   Patterns are full-string regexes, so a partial string does not match.
+6. **Never carry a coordinate across calls, and never pass `--anyway`.**
+   Bounds are corrected by `resolve.py` (`find --explain` shows the
+   arithmetic); a form moves 80–140 points when a keyboard opens. A resolved
+   point off the screen or under the keyboard is refused (exit 5): the journey
+   needs a `dismiss` or a `swipe` before the tap. A refusal that still stands is
+   a toolkit fault: report it and write it up in this toolkit's `BACKLOG.md`.
+   `--anyway` exists for this repo's own tests.
+7. **No `sleep` after a step.** Every action waits for the screen to go still
+   before it returns. `SETTLE=0` is for a screen that never stops moving.
+8. **Assert inside the journey, and assert the committed value.** Every unit
+   ends with an `expect`. A field showing the right text may have committed
+   nothing; assert what the form now reads, never the text you typed.
+9. **Read state from the app.** Network capture first, then the hierarchy.
+   Screenshots answer only questions about appearance. Source says what the
+   code was meant to do, not what is on the screen. When the hierarchy cannot
+   answer, stop and tell the user.
+10. **A credential is typed by a journey line, never a shell command.**
+    `${APP_PIN}` exists only inside this toolkit's own process; in a
+    hand-built command it is empty, and the app reports a wrong PIN.
+11. **Before waiting for a timed state, find the three ways to reach it**:
+    waiting, a backend action, a config override. Say which and why first. A
+    cancel sheds a list row in forty-two seconds; waiting for its expiry takes
+    hours. A timer fudged in source needs a clean rebuild before any real
+    verification.
+12. **Put residency on the Mac.** No background process survives between Bash
+    calls here. Use the harness's `run_in_background: true` and `Monitor`, and
+    pass `MAESTRO_DRIVE_CONF` to anything started that way
+    (`reference/connection.md`).
+13. **Test before you report a capability impossible.** Try it on the device
+    and report what happened.
+
 # Maestro on a remote Mac
 
 **Which machine has the device is a setting, not an assumption.** `TRANSPORT`
@@ -370,7 +432,7 @@ unprompted**.
 
 Under Flutter, no `flutter run` costs only network visibility: the Dart VM
 Service exists only when the app was started that way, so after a `launchApp` or
-`driver.sh launch` both `bin/net.sh` and `bin/publish.sh` come back empty. That
+a journey's `launch` step, both `bin/net.sh` and `bin/publish.sh` come back empty. That
 looks like a broken relay and is not one. Taps, journeys and the hierarchy are
 all unaffected.
 
@@ -516,7 +578,7 @@ bin/driver.sh watch status          # is it actually running? how many samples?
 bin/driver.sh watch stop
 ```
 
-**Start it with the harness's `run_in_background`, not `nohup`** — see rule 9 —
+**Start it with the harness's `run_in_background`, not `nohup`** — see rule 12 —
 and read its log as it goes. One sample per interval, one line each, with a
 `>>> CHANGE` line naming what arrived, what left and what moved. Four things it
 does that a hand-written poll loop kept getting wrong:
@@ -705,110 +767,6 @@ trusted at all, and everything else follows from the answer.
 after two days on an app whose bounds cannot be trusted. Its measurements are
 real; every name and code in it is invented, because nothing app-specific ships
 with this skill.
-
-## The rules that matter most
-
-1. **Batch.** Making calls faster buys almost nothing; making fewer calls buys
-   everything. A journey of 34 steps runs in 48 seconds against 15 minutes of
-   one-action-per-round-trip. Of that saving, 7.5 s is process startup and the
-   rest is not stopping to think between steps. **The unit of work is a journey
-   file, not a driver call.** Before driving any screen, check whether a journey
-   starts there — a journey's header names its starting screen, so this is a
-   one-line check, not a reading exercise. If one does, run it; if none does,
-   write one as you go. Listing `maestro/journeys/` is not enough: the check is
-   which screen each journey starts on. The skill's `PreToolUse` hook enforces
-   this: an action verb on `driver.sh`'s command line, `script --steps` and a
-   journey outside the project are refused every time (items 180, 184).
-2. **Never author a selector from a screenshot.** Copy the text verbatim from
-   the hierarchy. Maestro's `text:` is a full-string regex, so a partial string
-   does not match.
-3. **Do not trust reported bounds — and do not carry a coordinate across
-   calls.** A tap on a matched element is a tap on the centre of its reported
-   bounds, so wrong bounds defeat every selector equally. `resolve.py` derives
-   the true point from marker nodes in the tree; use `find --explain` when an
-   answer looks wrong. A form shifts 80–140 points when a keyboard opens or a
-   menu closes, so a coordinate read in one call and tapped in the next lands on
-   nothing. Resolve and tap in the same call. On the iPad, set the device to the
-   app's orientation first (`driver.sh orient landscapeLeft`), then `tapon` — the
-   resolver sends the right point and the driver rotates it. Only raw-`tap` a node
-   the tree cannot reach (the nav rail, item 26), and then send app-space
-   coordinates — never a hand-rolled `834 - app_y`, which lands nowhere (measured,
-   item 57). Full rule in `reference/driving.md`.
-4. **A resolved point is not always reachable.** Off the screen, or under the
-   keyboard, and the tap silently goes elsewhere. The resolver refuses both
-   (exit 5); the fix is `driver.sh dismiss` or a `swipe`, then an `expect` on
-   what the tap did. `dismiss` taps the emptiest point on the screen and, if
-   that leaves the keyboard up, presses return — iOS offers nothing else, and
-   which of the two works depends on the app. It says which it used, because
-   return submits the focused field. A session driving an app never passes
-   `--anyway`: a refusal that still stands after `dismiss` or a `swipe` is a
-   toolkit fault. Stop, tell the user what was refused and why (the refusal
-   prints its arithmetic), and write it up in this toolkit's `BACKLOG.md`.
-   `--anyway` exists for this repo's own tests.
-5. **Never add a `sleep` after a driver call.** Every action verb — `tapon`,
-   `tap`, `type`, `text`, `key`, `button`, `erase`, `swipe`, `launch`, on the
-   command line and in a journey alike — waits for the screen to go still
-   before it returns, so a sleep after one waits for something that has already
-   happened, and costs one to six seconds each.
-   `isScreenStatic` stays false while a spinner turns, so the wait covers
-   backend latency and not just animation; `SETTLE=0` turns it off for a screen
-   that never stops moving and `SETTLE=<n>` shortens it.
-6. **Assert inside the batch, and a filled field is not a set value.** Every
-   journey unit ends with an `expect`, so a wrong assumption fails on the line
-   that caused it. Maestro and the driver both report success for a tap that hit
-   nothing. A control showing the right string may have committed nothing; assert
-   the committed value — an `expect` on what the form now reads, or a read-back —
-   never the text visible in the field.
-7. **Read state from the app, not from pixels or source.** Network first — the
-   framework's traffic capture, which under Flutter is the Dart VM Service in a
-   debug build — then the hierarchy. Screenshots answer only questions about
-   appearance. Source, the app's or this toolkit's, says what the code was
-   meant to do, not what is on the screen: it is never the next step when a
-   journey fails. When the hierarchy cannot answer, stop and tell the user.
-8. **A failed journey is reported, not worked around.** `journey: FAILED`
-   locks the session's driving (item 181): the skill's hooks then refuse every
-   call that drives, builds, reaches the Mac or reads this toolkit's source,
-   until the user clears the lock in their own terminal with `bin/unlock.sh`.
-   Reading the screen and the docs still works. The failure output ends with
-   the screen and the journeys whose first `expect` matches it. Tell the user,
-   in one message: the journey and line, the error, what the hierarchy shows,
-   and which journey would pick up from here. Then stop. Restarting the app was
-   never the answer either: it discards state that was already correct (a
-   remembered store, a completed login) and costs 30–60 seconds.
-9. **Put residency on the Mac.** Every Bash call here is its own PID and network
-   namespace, so no tunnel, socket or background process survives. The Mac has
-   no such limit and is reachable by name over HTTP through the sandbox proxy.
-   Where something must run on this side across calls — a watcher, a sampler, a
-   long poll — `nohup … &` is not it: it returns a pid, prints nothing wrong and
-   is dead by the next call (measured over 21 attempts). The
-   harness's `run_in_background: true` is the mechanism that survives, and
-   `Monitor` with an until-loop is how to wait for one. Anything started that
-   way starts outside the project, so pass `MAESTRO_DRIVE_CONF` to it.
-   `reference/connection.md` has all three with their measurements.
-10. **Before waiting for a timed state, find the three ways to reach it.** Name
-    the event, then name how it could be reached by *waiting*, by a *backend
-    action*, and by a *config override* — and say which you are taking and why,
-    before the waiting starts. Waiting for request TTLs to expire so a list
-    sheds rows takes hours; a **cancel** produces the same shed in forty-two
-    seconds. Where the project has an API client,
-    the backend action is usually there already. Item 58's warning still applies
-    to the third route: a timer fudged in the app's source races the driver's own
-    latency, and a fudged build must be rebuilt from clean source before any real
-    verification.
-11. **Test before you report a capability impossible.** The shipped docs mirror
-    and the skill's own assumptions are not authority over an empirical test on
-    the connected device. The mirror said iOS physical devices are unsupported;
-    the binary drove one. Before telling the user something cannot be done, try
-    it on the device and report what happened.
-12. **A conf credential lives only inside this toolkit's own process.**
-    `bin/config.sh` exports `APP_*` into the script that sources it — `driver.sh`,
-    a journey, a flow — not into your shell. So `${APP_PIN}` in a hand-built Bash
-    command expands to nothing, four PIN attempts send an empty string, and the
-    app answers "please enter the pin" as if the field were broken. Type a
-    credential through a journey line or a flow, never a raw shell command with
-    `${APP_PIN}` in it. Same shape as rule 2 — a plausible-looking action that
-    silently does the wrong thing — with a worse failure mode, because an empty
-    credential reads as an app defect rather than a tooling one.
 
 ## Reference
 

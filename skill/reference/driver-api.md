@@ -142,7 +142,7 @@ relaunched to a fresh scroll position before every trial:
 Rotate the device and `/swipe` starts working. Nothing else changed. In landscape
 the hierarchy shows the two spaces disagreeing outright — the app node reports
 `1210x834` while the status bar reports `24x1210` — and that is the same split
-rule 3 exists for. `/swipeV2` applies the rotation; `/swipe` sends the point
+rule 6 exists for. `/swipeV2` applies the rotation; `/swipe` sends the point
 through unturned, it lands off the view, and the 200 says only that the JSON
 parsed.
 
