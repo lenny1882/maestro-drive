@@ -29,7 +29,6 @@
 - **164.** Maestro 2.12.1 lists no phone, confirmed on a second phone and iOS 26.5.2.
 - **165.** Three phone states get a generic message or none: flat, landscape, untrusted certificate.
 - **166.** `scrollto` reported not found while the matching chips were on screen.
-- **178.** A full-screen wrapper beside a 1/3-scale marker makes `resolve.py` refuse the marker.
 - **179.** `type` into a PIN field fails its check against the unscaled tap point.
 - **180.** A session can drive an app one call at a time when a journey covers the screen.
 - **181.** Nothing stops a session improvising after a journey fails.
@@ -46,7 +45,7 @@ in). In order of work:
 2. **100**'s direction decided: whether replay stays as journeys or moves to Maestro flows.
    180 and 181 apply to whichever format replays.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
-   **178**, **179**, **166**, **143**, **163**, **165**.
+   **178** (done), **179**, **166**, **143**, **163**, **165**.
 4. **180** (journey-only driving; closes **110**), **181** (lock on failure), **182** (build
    gate).
 5. **109** then **112** (device ownership; 112 reads the labels 109 corrupts).
@@ -919,29 +918,6 @@ names neither the cause nor the fix.
 **To do.** Call `_pick_host` at the top of `_push` and `_pull`, as `_ssh` does, and add a test that pushes
 with three aliases and no prior `_ssh`.
 
-## 178. A full-screen wrapper beside a 1/3-scale marker makes `resolve.py` refuse the marker — **OPEN, raised 2 Dec 2026**
-
-**Part of the enforcement work (index, step 3).**
-
-**What.** A Flutter store/PIN login screen, iPhone 16 (393x852), with a store picked from a dropdown. The tree
-puts the screen in 1/3 space: the container's first child is the marker `0,0 131x284`, and SUBMIT reports
-`15,175 99x16` (true `46,525 299x48`). One sibling of the marker is the store dropdown's wrapper, whose own frame
-reports `0,0 393x852`, while its children are in 1/3 space like the rest (`15,117 99x18` for the store field).
-`refute_marker` (item 102, `skill/bin/resolve.py:108`) finds that wrapper outside the marker and refuses it:
-`a sibling at 0,0 393x852 lies outside it, so the siblings are not in its 1/3 space`. Every node on the screen
-then resolves at a third of its true position, so `tapon "^SUBMIT$"` and the PIN field's tap land on empty
-space. The same login journeys passed on 5 Nov 2026 against an earlier build of the same app; the newer build's
-store field gained a trailing button inside that wrapper.
-
-**Why.** No journey gets past login on that screen. A session driving it had no way through but raw
-coordinates, which the journeys and the coordinate hook both forbid.
-
-**To do.** In `refute_marker`, skip a sibling whose frame is the whole screen at the origin: a full-screen
-container says nothing about the space its contents use, and its children are checked when the walk reaches
-them. Keep refusing a sibling that is outside the marker and smaller than the screen. Add a fixture from this
-screen's hierarchy to `skill/test/fixtures` and a test that SUBMIT resolves to `46,525 299x48`, next to the
-existing item 102 tests, which must still refuse the XS Max `1242x2688` case.
-
 ## 179. `type` into a PIN field fails its check against the unscaled tap point — **OPEN, raised 2 Dec 2026**
 
 **Part of the enforcement work (index, step 3).**
@@ -1087,6 +1063,48 @@ the location that only a command run in the user's own terminal can write, and w
 `reference/setup.md`. If none exists, say so here; 180–182 then rely on item 183's dispatcher refusing
 writes to the Mac-side location.
 
+**Measured 2 Dec 2026, on the machine running the skill.**
+
+- A sandboxed Bash call cannot write under the home directory: `~/.config/maestro-drive/`,
+  `~/.claude/<new dir>/` and `~/` itself all refuse with "Read-only file system". It cannot run
+  `sudo` either (the sandbox strips the setuid bit).
+- The Write tool created `~/.config/maestro-drive/probe` with no prompt in auto mode. The machine's
+  own notes say the Edit and Write tools also reach `~/.claude/settings.json` and `~/.claude/hooks/`.
+  That was not tested here, because the test would change the settings; whether a settings edit
+  prompts in auto mode is the open question.
+- The bridge helper runs any script outside the sandbox while it is started (`remote/bridge.sh`
+  header: "It is arbitrary shell on this machine"). While it runs, every path the user can write,
+  Claude can write.
+- A sandboxed Bash call can read `~/.ssh/id_rsa` and other private keys, and `SSH_AUTH_SOCK` points
+  at the user's agent. A restricted key for item 183 is therefore bypassed by using another key,
+  unless reads of the user's keys and the agent socket are denied to Claude's sessions.
+
+So no path in the user's home is user-only: a file the user can write, Claude can write through the
+Write tool or the bridge, and a hook or permission rule that forbids it lives in `settings.json`,
+which the Write tool may reach.
+
+**What would hold.** A file Claude's processes cannot write by any route is one the user's account
+cannot write either: owned by root, written only through `sudo`. The sandbox blocks `sudo`; the
+bridge runs without a terminal, so `sudo` there needs either a password it does not have or a
+`NOPASSWD` rule. Shape:
+
+- Exemption (180, 184) and build confirmation (182): files under a root-owned directory such as
+  `/etc/maestro-drive/`, written by a small command the user runs with `sudo` in their own terminal.
+  The toolkit only reads them.
+- Lock on failure (181): the failure has to be recorded where Claude cannot delete it. A file under
+  the user's home can be deleted through the bridge. It needs either the root-owned directory with a
+  setuid-free writer that only appends (not possible without root), or the Mac-side record through
+  item 183's dispatcher, which offers no verb to delete it. The user's clear is then a `sudo` stamp
+  locally, or a command over the user's own key on the Mac.
+- Item 183 holds only if Claude's sessions cannot read the user's other keys or use the agent:
+  `sandbox.filesystem.denyRead` on `~/.ssh` (except the Claude key) and no `SSH_AUTH_SOCK` in the
+  sandbox, and the bridge refusing ssh with any other key. Those settings live in `settings.json`,
+  so the open question above applies to them too.
+
+**Still open.** Whether this machine's `sudo` asks for a password (a `NOPASSWD` rule would let the
+bridge write the root-owned files). Whether Claude Code prompts for an edit to its own
+`settings.json` in auto mode.
+
 ## 186. `SKILL.md` puts its rules at line 711 and some contradict the enforcement — **OPEN, raised 2 Dec 2026**
 
 **What.** "The rules that matter most" starts at line 711 of 879, after the setup sections. Rule 4
@@ -1099,4 +1117,3 @@ look for the way round.
 
 **To do.** Move the rules to the top, cut each to what the tools enforce after 180–184 and say that
 the tool refuses the rest, and add the two missing rules.
-

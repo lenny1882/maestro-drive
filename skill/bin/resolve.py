@@ -121,6 +121,13 @@ def refute_marker(children, k, screen_w, screen_h):
       inside the marker, because that is the space they are drawn in. A
       sibling outside it is already in screen points, so the marker is wrong.
 
+    A sibling whose own frame is the whole screen at the origin is skipped
+    (BACKLOG item 178). Flutter reports some wrappers that way while their
+    contents sit in the 1/3 space with everything else: a store dropdown's
+    wrapper at 0,0 393x852 beside the marker 0,0 131x284, holding a field at
+    15.5,117 100x18. A full-screen frame says nothing about the space its
+    contents use, and those contents are checked when the walk reaches them.
+
     A scroll view's offset marker (k = 1) is not checked against its siblings:
     rows below the fold legitimately lie outside it, and are refused later as
     off-screen rather than tapped.
@@ -134,11 +141,47 @@ def refute_marker(children, k, screen_w, screen_h):
             x, y, w, h = frame(c)
             if w <= 0 or h <= 0:
                 continue
+            if is_whole_screen(x, y, w, h, screen_w, screen_h):
+                continue
             if (x < mx - TOL or y < my - TOL or
                     x + w > mx + mw + TOL or y + h > my + mh + TOL):
                 return ("a sibling at %g,%g %gx%g lies outside it, so the siblings "
                         "are not in its 1/%.4g space" % (x, y, w, h, k))
     return None
+
+
+def is_whole_screen(x, y, w, h, screen_w, screen_h):
+    """True for a frame that is the screen itself, at the origin."""
+    return (abs(x) <= TOL and abs(y) <= TOL and
+            abs(w - screen_w) <= TOL and abs(h - screen_h) <= TOL)
+
+
+def keeps_inherited_scale(candidate, scale, screen_w, screen_h):
+    """Whether an identity marker inside a scaled space should be ignored.
+
+    Markers replace rather than compose, so an ordinary 0,0 full-screen first
+    child resets its container to screen points. Inside Flutter's 1/3 space
+    that is wrong when the candidate's own contents are still in the 1/3 space
+    (BACKLOG item 178): under the store dropdown's wrapper, a 0,0 393x852 node
+    holds the field at 15.5,117 100x18, true 46.5,351 300x54. The contents
+    decide. If every descendant with a real frame, other than whole-screen
+    wrappers, fits inside the inherited space (the screen divided by `scale`),
+    the inherited transform stands. If any lies outside it, they are in screen
+    points and the identity applies as before.
+    """
+    lim_w, lim_h = screen_w / scale, screen_h / scale
+    seen = False
+    stack = list(candidate.get("children") or [])
+    while stack:
+        n = stack.pop()
+        stack.extend(n.get("children") or [])
+        x, y, w, h = frame(n)
+        if w <= 0 or h <= 0 or is_whole_screen(x, y, w, h, screen_w, screen_h):
+            continue
+        seen = True
+        if x < -TOL or y < -TOL or x + w > lim_w + TOL or y + h > lim_h + TOL:
+            return False
+    return seen
 
 
 def walk(node, screen_w, screen_h):
@@ -162,6 +205,12 @@ def walk(node, screen_w, screen_h):
         why = refute_marker(children, k, screen_w, screen_h) if k is not None else None
         if why:
             c_chain = chain + ["refused marker %gx%g at %g,%g: %s" % (mw, mh, mx, my, why)]
+            k = None
+        if (k is not None and abs(k - 1.0) <= 1e-6 and abs(mx) <= TOL and abs(my) <= TOL
+                and scale > 1.0 + 1e-6
+                and keeps_inherited_scale(children[0], scale, screen_w, screen_h)):
+            c_chain = chain + ["identity marker %gx%g at 0,0 ignored: its contents lie in "
+                               "the inherited 1/%.4g space" % (mw, mh, scale)]
             k = None
         if k is not None:
             c_scale, c_off_x, c_off_y = k, -mx * k, -my * k

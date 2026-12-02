@@ -1419,6 +1419,34 @@ mk=$(printf '%s' '{"axElement":{"elementType":0,"frame":{"X":0,"Y":0,"Width":414
   || no "a 1/3 marker is refused when a sibling lies outside it" "got: $mk"
 
 echo
+echo "a full-screen wrapper beside a 1/3 marker does not refute it (item 178)"
+# Rebuilt from a Flutter store/PIN screen after a dropdown pick: the wrapper
+# reports 0,0 393x852 and its contents are in the 1/3 space like the rest.
+W178="$FIX/marker-flutter-wrapper-sibling.json"
+mk=$($R '^SUBMIT$' --width 393 --height 852 --point < "$W178" 2>&1)
+[ "$mk" = "196.5 550.2" ] && ok "SUBMIT resolves in the 1/3 space despite a full-screen sibling" \
+  || no "SUBMIT resolves in the 1/3 space despite a full-screen sibling" "got: $mk"
+mk=$($R '^Enter The PIN$' --width 393 --height 852 --point < "$W178" 2>&1)
+[ "$mk" = "196.5 473.8" ] && ok "the PIN field resolves in the 1/3 space" \
+  || no "the PIN field resolves in the 1/3 space" "got: $mk"
+mk=$($R '^4887 - Boss' --width 393 --height 852 --point < "$W178" 2>&1)
+[ "$mk" = "196.5 378" ] && ok "a field under a nested full-screen wrapper keeps the 1/3 space" \
+  || no "a field under a nested full-screen wrapper keeps the 1/3 space" "got: $mk"
+mk=$($R '^4887 - Boss' --width 393 --height 852 --explain < "$W178" 2>&1)
+case "$mk" in *"identity marker 393x852 at 0,0 ignored"*) ok "--explain says the identity marker was ignored" ;;
+  *) no "--explain says the identity marker was ignored" "got: $mk" ;; esac
+# An identity marker whose contents are in screen points still resets the space.
+mk=$(printf '%s' '{"axElement":{"elementType":0,"frame":{"X":0,"Y":0,"Width":393,"Height":852},"children":[
+ {"elementType":1,"frame":{"X":0,"Y":0,"Width":393,"Height":852},"children":[
+  {"elementType":1,"frame":{"X":0,"Y":0,"Width":131,"Height":284}},
+  {"elementType":1,"frame":{"X":10,"Y":10,"Width":100,"Height":100},"children":[
+   {"elementType":1,"frame":{"X":0,"Y":0,"Width":393,"Height":852},"children":[
+    {"elementType":9,"label":"BIG","frame":{"X":40,"Y":600,"Width":300,"Height":50}}]}]}]}]}}' |
+  $R '^BIG$' --width 393 --height 852 --point 2>&1)
+[ "$mk" = "190 625" ] && ok "an identity marker with contents in screen points still resets the space" \
+  || no "an identity marker with contents in screen points still resets the space" "got: $mk"
+
+echo
 echo "partial keyboard coverage noted (item 35)"
 # An element whose top (y=540) is above the keyboard (top=569) but centre
 # (y=580) is below it should note the partial coverage.

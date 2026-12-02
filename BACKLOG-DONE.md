@@ -4022,3 +4022,36 @@ the seam is delivered. Items 171, 172, 173 and item 112's callable label check a
 item 176 added `device-check`, `run-diagnose`, `logs`, `vm-url` and `build --device --debug` for phones.
 What is left is `flutter-hot-reload-mac` 2.0's own work, tracked in claude-skills'
 `packages/flutter-hot-reload-mac/V2-PLAN.md` and that package's BACKLOG.md.
+
+## 178. A full-screen wrapper beside a 1/3-scale marker makes `resolve.py` refuse the marker — **DONE**
+
+**What.** A Flutter store/PIN login screen, iPhone 16 (393x852), with a store picked from a dropdown. The tree
+puts the screen in 1/3 space: the container's first child is the marker `0,0 131x284`, and SUBMIT reports
+`15,175 99x16` (true `46,525 299x48`). One sibling of the marker is the store dropdown's wrapper, whose own frame
+reports `0,0 393x852`, while its children are in 1/3 space like the rest (`15,117 99x18` for the store field).
+`refute_marker` (item 102, `skill/bin/resolve.py:108`) finds that wrapper outside the marker and refuses it:
+`a sibling at 0,0 393x852 lies outside it, so the siblings are not in its 1/3 space`. Every node on the screen
+then resolves at a third of its true position, so `tapon "^SUBMIT$"` and the PIN field's tap land on empty
+space. The same login journeys passed on 5 Nov 2026 against an earlier build of the same app; the newer build's
+store field gained a trailing button inside that wrapper.
+
+**Why.** No journey gets past login on that screen. A session driving it had no way through but raw
+coordinates, which the journeys and the coordinate hook both forbid.
+
+**To do.** In `refute_marker`, skip a sibling whose frame is the whole screen at the origin: a full-screen
+container says nothing about the space its contents use, and its children are checked when the walk reaches
+them. Keep refusing a sibling that is outside the marker and smaller than the screen. Add a fixture from this
+screen's hierarchy to `skill/test/fixtures` and a test that SUBMIT resolves to `46,525 299x48`, next to the
+existing item 102 tests, which must still refuse the XS Max `1242x2688` case.
+
+**Done, 2 Dec 2026.** `refute_marker` skips a sibling whose frame is the whole screen at the origin. A second
+case on the same screen needed the same fix: inside the dropdown's wrapper, a `0,0 393x852` node is the first
+child of the store field's container, and as an identity marker it reset the field to screen points.
+`keeps_inherited_scale` now ignores an identity marker inside a scaled space when every descendant with a real
+frame fits inside that space; when any lies outside it, the identity applies as before, and `--explain` says
+which happened. Fixture `skill/test/fixtures/marker-flutter-wrapper-sibling.json` rebuilt from the session's node
+dump; five tests next to item 102's. Before the fix the fixture gives SUBMIT at `65.5 183.4`, the point the
+session's `find` printed; after it, `196.5 550.2`. Not yet run against the app.
+
+A screen whose real screen-point contents all fit in the top-left third under a 1/3 marker would now be scaled
+wrongly. None has been seen.
