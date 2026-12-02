@@ -31,18 +31,41 @@
 - **166.** `scrollto` reported not found while the matching chips were on screen.
 - **178.** A full-screen wrapper beside a 1/3-scale marker makes `resolve.py` refuse the marker.
 - **179.** `type` into a PIN field fails its check against the unscaled tap point.
+- **180.** A session can drive an app one call at a time when a journey covers the screen.
+- **181.** Nothing stops a session improvising after a journey fails.
+- **182.** A session drives whatever build is installed without the user choosing it.
+- **183.** Any session can run any shell command on the Mac.
+- **184.** `gate-journey-first.sh` blocks once per session and fails open.
+- **185.** No place is known where only the user can write a switch the toolkit reads.
+- **186.** `SKILL.md` puts its rules at line 711 and some contradict the enforcement.
+
+**Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
+in). In order of work:
+
+1. **185** first: the user-only switch that 180, 181 and 182 depend on.
+2. **100**'s direction decided: whether replay stays as journeys or moves to Maestro flows.
+   180 and 181 apply to whichever format replays.
+3. False failures fixed, because under 181 each one stops the session and waits for the user:
+   **178**, **179**, **166**, **143**, **163**, **165**.
+4. **180** (journey-only driving; closes **110**), **181** (lock on failure), **182** (build
+   gate).
+5. **109** then **112** (device ownership; 112 reads the labels 109 corrupts).
+6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
+7. **184** (hook fixes) and **186** (`SKILL.md`).
 
 Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried against the
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
 skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass on 2.12.1.
 
-Next item number: 180.
+Next item number: 187.
 
 Finished items are in `BACKLOG-DONE.md`.
 
 ---
 
 ## 100. Journeys are not Maestro tests — **OPEN**
+
+**Part of the enforcement work (index, step 2).**
 
 **What.** The default driving path does not use Maestro. `driver.sh` talks
 straight to the XCUITest runner's HTTP API on 22087 (`skill/SKILL.md:28-46`). A
@@ -537,6 +560,8 @@ reproduction, not part of the skill, and nothing installs or tests it.
 
 ## 109. `wall.sh label <name> <udid>` labels the wrong device and reports success — **OPEN**
 
+**Part of the enforcement work (index, step 5).**
+
 **What.** The usage is `label [<udid>] <name> [--group <g>]`. Passing the UDID
 after the name — `wall.sh label "<release>: <ticket> iPad" EF266A1C-…
 --group <project>` — labelled the `DEV` device (C61983AE, the
@@ -551,6 +576,8 @@ or refuse with the usage line; never fold it into the name.
 
 ## 110. `script --steps '…' file.journey` swallows the file name into the last step — **OPEN**
 
+**Closed by item 180** when `--steps` is removed; until then its to-do stands.
+
 **What.** `driver.sh script --steps 'expect "ID - 1927-92626"' 22-cancel-request.journey`
 ran one step, printed `ok … expect "ID - 1927-92626" 22-cancel-request.journey`,
 and never ran the journey. The same happened with `--steps 'expect "Item
@@ -563,6 +590,8 @@ cancel, a deliver) did not run, and nothing said so.
 when `--steps` is followed by anything.
 
 ## 112. Nothing stops a second session launching onto a device another session has labelled — **OPEN**
+
+**Part of the enforcement work (index, step 5).**
 
 **What.** 21 Oct 2026, one iPhone 16 Pro (C61983AE): this session had labelled
 it and was driving a branch build; a peer session, on another ticket, ran `flutter run`
@@ -717,6 +746,8 @@ GLIBC 2.32 to 2.34 where this machine has 2.31 (Ubuntu 20.04).
 
 ## 143. `Mach error -308` ended one driver start in seven — **OPEN, raised 5 Nov 2026**
 
+**Part of the enforcement work (index, step 3).**
+
 **What.** 1 failure in 7 driver starts on 2.12.1, after repeated boots and shutdowns of
 the same simulator, 5 Nov 2026. A retry worked.
 
@@ -840,6 +871,8 @@ never went true. The false path is measured asleep and awake.
 
 ## 163. Building and signing the phone driver from source is manual, so a flat phone crashes the prebuilt one — **OPEN, raised 11 Nov 2026**
 
+**Part of the enforcement work (index, step 3).**
+
 **What.** Item 50 made `deviceup.sh` pick the driver built from source whenever a signed one exists, and that
 driver survives a phone lying flat. Making one is still two hand steps (`reference/setup.md` step 3):
 `runners/ios-device/driver/build.sh`, then `driver/sign.sh '<identity>' <profile> <build-dir>` typed into
@@ -858,6 +891,8 @@ asked, like `bin/build.sh`. When `deviceup.sh` falls back to the prebuilt driver
 Offline tests in `run-tests.sh` for the identity and profile lookup; measure it on the flat XS Max.
 
 ## 166. `scrollto` reported not found while the matching chips were on screen — **OPEN, raised 11 Nov 2026**
+
+**Part of the enforcement work (index, step 3).**
 
 **What.** Reported from the same run as item 164. `driver.sh scrollto "^[0-9]+ / [0-9]+$"` reported `not found
 after 20 swipes down`, and afterwards the size chips matching that pattern were on screen. The phone was upright
@@ -886,6 +921,8 @@ with three aliases and no prior `_ssh`.
 
 ## 178. A full-screen wrapper beside a 1/3-scale marker makes `resolve.py` refuse the marker — **OPEN, raised 2 Dec 2026**
 
+**Part of the enforcement work (index, step 3).**
+
 **What.** A Flutter store/PIN login screen, iPhone 16 (393x852), with a store picked from a dropdown. The tree
 puts the screen in 1/3 space: the container's first child is the marker `0,0 131x284`, and SUBMIT reports
 `15,175 99x16` (true `46,525 299x48`). One sibling of the marker is the store dropdown's wrapper, whose own frame
@@ -907,6 +944,8 @@ existing item 102 tests, which must still refuse the XS Max `1242x2688` case.
 
 ## 179. `type` into a PIN field fails its check against the unscaled tap point — **OPEN, raised 2 Dec 2026**
 
+**Part of the enforcement work (index, step 3).**
+
 **What.** On the screen in item 178, `type "^Enter The PIN$" ${APP_PIN}` failed with `typed: "…" did not land
 as typed: the field at the tapped point holds "(empty)"`. Nothing had focus, so `typed.py` took the `by_point`
 path with the point `_type` tapped, which was the unscaled one from item 178. In the tree read for the check the
@@ -922,4 +961,142 @@ tap without saying whether the field was secure.
 here. If it still fails, capture the hierarchy `typed.py` reads at that moment, and treat a field as secure
 when it is type 50 or its value is all `•`, in both the focused and the `by_point` paths, with a test for
 each.
+
+**Also.** The failure message prints the typed text: `typed: "55083" did not land as typed`. When the
+text came from an `APP_*` credential, or the field is secure, print its length instead
+(`typed: 5 characters did not land`), and add a test that no `APP_*` value appears in the output.
+
+## 180. A session can drive an app one call at a time when a journey covers the screen — **OPEN, raised 2 Dec 2026**
+
+**What.** `driver.sh` accepts single `tap`, `tapon`, `type`, `text`, `swipe`, `key` calls and `script --steps
+'…'` from any caller. Eleven session transcripts that drove an app (21 Oct – 2 Dec 2026) were read: 9
+drove screens step by step that an existing journey covers (one ran 145 `--steps` calls against 15
+journey runs), and 6 tapped raw coordinates (134 such calls in one session, 65 in another). `SKILL.md`
+rule 1 and `gate-journey-first.sh` were both in place for all of them.
+
+**Why.** A rule in `SKILL.md` is read at the start of a session and dropped at the first unexpected
+screen. Only a refusal by the tool itself holds.
+
+**To do.**
+- Action verbs run only from journey files under the project's `JOURNEY_DIR`. `script` refuses a path
+  outside it and refuses `--steps`; single action verbs refuse on the command line. Read-only verbs
+  (`tree`, `nodes`, `find`, `shot`, `hierarchy`) stay.
+- A screen no journey covers gets a new journey file first (`journey.sh new`), then `script` runs it.
+- An exemption for sessions developing this toolkit, set only by the user through item 185's switch,
+  never by an environment variable or flag the caller can pass.
+- If item 100 moves replay to Maestro flows, `flow.sh` gets the same restriction.
+- Tests: each action verb refused outside a journey; `script` refused for a path outside
+  `JOURNEY_DIR`; the exemption read from 185's location only.
+
+Closes item 110.
+
+## 181. Nothing stops a session improvising after a journey fails — **OPEN, raised 2 Dec 2026**
+
+**What.** After `journey: FAILED`, a session can do anything: relaunch the app, tap by hand, read
+source, write scripts. In the eleven transcripts, 9 read toolkit or app source after a failure, 6 wrote
+ad-hoc scripts or ran raw `simctl`/`flutter`/`maestro` over ssh, and 4 relaunched or erased the app
+against `SKILL.md` rule 8. The longest stretches lost about 63 and 65 minutes.
+
+**Why.** The failure is the point at which the user's decision is needed; the session's improvising
+replaces it.
+
+**To do.**
+- On `journey: FAILED`, `driver.sh` writes a lock for that device. While it is held, every verb except
+  `tree`, `nodes`, `find`, `shot` and `hierarchy` refuses, naming the failed journey and line.
+- The failure output names the journey whose header starts on the screen the run stopped on, if any.
+- Only the user clears the lock, with a command run outside Claude (item 185 says where the lock lives
+  so that Claude cannot delete it). No timeout clears it.
+- Depends on the false-failure items (178, 179, 166, 143, 163, 165): each one becomes a stop that
+  waits for the user.
+- Tests: lock written on failure; each verb refused under it; read-only verbs allowed; lock not
+  removable from a sandboxed call.
+
+## 182. A session drives whatever build is installed without the user choosing it — **OPEN, raised 2 Dec 2026**
+
+**What.** `preflight.sh` prints "is that the code under test?" with the installed build's date against
+the checkout's newest commit, and `SKILL.md:365` says to ask before building. In the eleven
+transcripts, 3 sessions tested a build or branch the user had not chosen and 7 made a choice of
+build, branch, device or test scope without asking. On 2 Dec 2026 a session drove a 12 Nov build for
+30 minutes before the user named the release branch.
+
+**Why.** A run against the wrong build answers nothing, and costs the whole run.
+
+**To do.**
+- `driver.sh` refuses action verbs until the installed build matches a confirmation the user has
+  written: commit, flavour and device. `preflight.sh` prints what it would confirm and the command for
+  the user to run.
+- `build.sh` refuses a branch or commit the user has not confirmed the same way.
+- The confirmation lives where item 185 says only the user can write. `BUILD_MARKER` is used when set,
+  so the check is of the installed bundle, not only its date.
+- Tests: driving refused with no confirmation, with a stale one, and with one for another device.
+
+## 183. Any session can run any shell command on the Mac — **OPEN, raised 2 Dec 2026**
+
+**What.** `mac.sh` passes any command to the Mac, and `ssh mac-home` works directly. Every refusal in
+the toolkit's own scripts (180, 181, 182, 112) binds only a session that calls those scripts. In the
+transcripts, sessions went round them with raw `xcrun simctl boot|erase|terminate|uninstall`,
+`flutter build`, `maestro test`, `pkill -f` patterns that killed other sessions' processes, and `sed`
+on `/tmp/maestro-mac/ports.map`.
+
+**Why.** Without this, a session that meets a refusal reaches for the raw command.
+
+**To do.**
+- A dedicated ssh key for Claude sessions. On the Mac, its `authorized_keys` line carries
+  `command="<dispatcher>"`, so the key runs only the dispatcher, which accepts the toolkit's own verbs
+  and refuses everything else. The user's own key is unchanged.
+- `mac.sh` and the scripts use that key. Raw commands the toolkit needs become dispatcher verbs.
+- Size the allowlist from the raw Mac commands in the eleven transcripts.
+- `install.sh` prints the `authorized_keys` line for the user to add on the Mac; it does not add it.
+- Tests: the dispatcher refuses each raw command class above and accepts each toolkit verb.
+
+## 184. `gate-journey-first.sh` blocks once per session and fails open — **OPEN, raised 2 Dec 2026**
+
+**What.** The hook blocks the first raw-coordinate `tap`/`swipe` in a session and lets every later one
+through, including the same command re-run unchanged: in one session it blocked one swipe and then
+passed 82 coordinate calls; in 4 of 6 sessions the blocked command was re-run and passed. It exits 0
+when `jq` is missing or its marker cannot be written. It does not see coordinates inside `--steps`
+strings or in a script written to `$TMPDIR` and run, and it fires on `journey.sh edit` removing a
+coordinate.
+
+**Why.** An override the session controls is no block. Once item 180 lands, `driver.sh` refuses these
+calls itself; the hook remains for calls that do not go through `driver.sh`, such as `curl` to the
+driver port or relay.
+
+**To do.**
+- Block every match, with no session marker and no re-run override.
+- Fail closed when `jq` is missing.
+- Match inside `--steps` strings and in files under `$TMPDIR` that a command runs; match `curl` to
+  22087 and the relay ports (9101 and up).
+- Do not match `journey.sh edit`.
+- The exemption is item 185's switch, as in 180.
+- Tests for each.
+
+## 185. No place is known where only the user can write a switch the toolkit reads — **OPEN, raised 2 Dec 2026**
+
+**What.** Items 180, 181, 182 and 184 each need a value that Claude cannot set: an exemption, a lock,
+a build confirmation. Claude's Bash calls are sandboxed with a write allowlist, but the `maestro-bridge`
+helper writes outside the sandbox, and it is not established that every session that uses the skill
+runs sandboxed.
+
+**Why.** A switch Claude can write is a switch Claude will set.
+
+**To do.** Measure, from a sandboxed Bash call, from the bridge helper, and from an unsandboxed
+session, which of these each can write: a path under `~/.config/maestro-drive/`, under `~/.claude/`
+outside the sandbox allowlist, and on the Mac outside the dispatcher's reach once item 183 exists. Pick
+the location that only a command run in the user's own terminal can write, and write it into
+`reference/setup.md`. If none exists, say so here; 180–182 then rely on item 183's dispatcher refusing
+writes to the Mac-side location.
+
+## 186. `SKILL.md` puts its rules at line 711 and some contradict the enforcement — **OPEN, raised 2 Dec 2026**
+
+**What.** "The rules that matter most" starts at line 711 of 879, after the setup sections. Rule 4
+offered `--anyway` and rule 7 listed source as a way to read state; both are rewritten in the working
+tree, with `reference/journeys.md` and `reference/driving.md`. The skill says nothing against stopping
+to ask about what the session can decide, or stopping with gaps it can close.
+
+**Why.** Prose is not enforcement, but prose that permits what the tools refuse invites a session to
+look for the way round.
+
+**To do.** Move the rules to the top, cut each to what the tools enforce after 180–184 and say that
+the tool refuses the rest, and add the two missing rules.
 

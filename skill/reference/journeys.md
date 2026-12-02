@@ -131,9 +131,10 @@ A match that cannot be tapped is refused rather than tapped: anything off the
 edge of the screen, and anything at or below the top of the keyboard, where the
 tap would land on the keyboard instead. `find` prints `!!` against those. The
 refusal carries the arithmetic behind it — which edge, how far past it, and
-where the edge came from — so check it against `driver.sh nodes` before
-reaching for `--anyway`. Overriding one on the strength of a screenshot types a
-stray character into the field underneath.
+where the edge came from. A session driving an app does not pass `--anyway`;
+a refusal that survives `dismiss` or a `swipe` is reported to the user and
+written up in `BACKLOG.md`. Overriding one on the strength of a screenshot types
+a stray character into the field underneath.
 
 The fix is `dismiss`, or a `swipe` to bring it into view, followed by an
 `expect` on what the tap did. `reference/driving.md`.

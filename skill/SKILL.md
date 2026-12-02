@@ -740,10 +740,11 @@ with this skill.
    what the tap did. `dismiss` taps the emptiest point on the screen and, if
    that leaves the keyboard up, presses return — iOS offers nothing else, and
    which of the two works depends on the app. It says which it used, because
-   return submits the focused field. The refusal prints the arithmetic behind it —
-   check that against `driver.sh nodes` rather than against a screenshot before
-   using `--anyway`. Overriding it on the strength of a screenshot types a stray
-   character into the field underneath.
+   return submits the focused field. A session driving an app never passes
+   `--anyway`: a refusal that still stands after `dismiss` or a `swipe` is a
+   toolkit fault. Stop, tell the user what was refused and why (the refusal
+   prints its arithmetic), and write it up in this toolkit's `BACKLOG.md`.
+   `--anyway` exists for this repo's own tests.
 5. **Never add a `sleep` after a driver call.** Every action verb — `tapon`,
    `tap`, `type`, `text`, `key`, `button`, `erase`, `swipe`, `launch`, on the
    command line and in a journey alike — waits for the screen to go still
@@ -758,10 +759,12 @@ with this skill.
    nothing. A control showing the right string may have committed nothing; assert
    the committed value — an `expect` on what the form now reads, or a read-back —
    never the text visible in the field.
-7. **Read state from the app, not from pixels.** Network first — the
+7. **Read state from the app, not from pixels or source.** Network first — the
    framework's traffic capture, which under Flutter is the Dart VM Service in a
-   debug build — then the hierarchy, then source, then screenshots, and
-   screenshots only for questions genuinely about appearance.
+   debug build — then the hierarchy. Screenshots answer only questions about
+   appearance. Source, the app's or this toolkit's, says what the code was
+   meant to do, not what is on the screen: it is never the next step when a
+   journey fails. When the hierarchy cannot answer, stop and tell the user.
 8. **Never restart the app in response to a failure.** When a journey fails or
    the screen is in an unexpected state, read the hierarchy — it already carries
    the field values, placeholders and layout. Decide from what it shows: dismiss
