@@ -247,7 +247,7 @@ the device** and everything after it goes there:
 
 ```sh
 DEV=<ipad-udid>   $SKILL/bin/driver.sh nodes
-DEV=<iphone-udid> $SKILL/bin/driver.sh tapon "^CONTINUE$"
+DEV=<iphone-udid> $SKILL/bin/driver.sh script 00-login.journey
 ```
 
 `driver.sh` finds the port from the live processes on the Mac, so nothing has
@@ -459,25 +459,23 @@ is; `bin/net.sh` says which of the two an empty list was.
 bin/driver.sh nodes                    # every node, frames included
 bin/driver.sh rows "Request ID"        # every match in draw order, one line each
 bin/driver.sh find "CONTINUE" --explain # what a pattern matches, and the arithmetic
-bin/driver.sh tapon "^CONTINUE$"       # resolve, tap, wait for the screen to settle
-bin/driver.sh type "^Search$" "some text"
 bin/driver.sh expect "^Home$"          # now; or "^Home$" 15 to wait up to 15s
-bin/driver.sh script reset.journey full.journey
+bin/driver.sh script reset.journey full.journey   # the only way to act on the app
 ```
 
-Exploring is act, look, decide, and the looking does not need its own call.
-`--tree` or `--nodes` directly after the verb prints the screen once the action
-has settled, so the pair above becomes one round trip:
+**Acting on the app happens only through journey files in the project.** The
+skill's `PreToolUse` hook refuses, every time and with no override, an action
+verb on `driver.sh`'s command line (`tapon`, `type`, `tap`, `launch`, `dismiss`
+and the rest), `script --steps`, a journey from a temp directory or another
+project, and any call straight at the driver or relay port (items 180, 184).
+Reading the screen is never refused. The verbs exist for the journeys that use
+them and for this toolkit's test suite.
 
-```sh
-bin/driver.sh tapon --tree "^CONTINUE$"
-bin/driver.sh tap --nodes 200 483
-bin/driver.sh type --tree "^Search$" "some text"
-```
-
-It goes after the verb and never at the end, because `type` takes the rest of
-the line as the text to type. The screen is printed even when the action failed
-— that is the moment you want to look at it.
+So exploring a screen no journey covers is: read it (`nodes`, `find
+--explain`), write the steps as a new journey file in the project's
+journey directory, run it with `script`, read the result, and change the journey
+with `journey.sh edit`. The journey is the record of what worked, and
+the next session replays it.
 
 **When two actions in a row leave the tree byte-identical**, `driver.sh` says
 so: that is what a simulator with dead touch injection looks like — reads keep
@@ -587,10 +585,10 @@ and writes nothing. The idiom this replaces — `s.replace(old, new)` in a hered
 edit read as an edit that did not help, and the next thing anybody did was
 re-run the journey and take the result as a fact about the app.
 
-**Trying a variant needs no file.** `script --steps 'tapon "^X$"; expect "^Y$"'`
-runs a sequence inline — `;` or a newline separates the steps — so recomposing
-units on the command line is something you can actually do. Write it down as a
-file the moment it works; the inline form is for the trying, not for keeping.
+**A variant is a file too.** `script --steps` still exists for this toolkit's
+tests, but the hook refuses it from a session (item 180): a variant is a new
+journey in the project, run with `script`, and kept or deleted once it has
+answered the question.
 
 Format, the failure output, and a worked six-file example:
 `reference/journeys.md`.
@@ -718,7 +716,9 @@ with this skill.
    starts there — a journey's header names its starting screen, so this is a
    one-line check, not a reading exercise. If one does, run it; if none does,
    write one as you go. Listing `maestro/journeys/` is not enough: the check is
-   which screen each journey starts on.
+   which screen each journey starts on. The skill's `PreToolUse` hook enforces
+   this: an action verb on `driver.sh`'s command line, `script --steps` and a
+   journey outside the project are refused every time (items 180, 184).
 2. **Never author a selector from a screenshot.** Copy the text verbatim from
    the hierarchy. Maestro's `text:` is a full-string regex, so a partial string
    does not match.

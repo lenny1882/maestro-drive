@@ -3121,10 +3121,13 @@ echo
 echo "journeys-first hook (gate a raw coordinate tap once per session)"
 # The hook reads a PreToolUse payload on stdin and exits 2 to block, 0 to pass.
 HOOK="$REPO/hooks/gate-journey-first.sh"
-hk(){ # hk <session> <command> -- the payload is real JSON, as the harness sends it
-  python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"tool_input":{"command":sys.argv[2]}}))' "$1" "$2" \
-    | TMPDIR="$TMP/hookstate" bash "$HOOK" >/dev/null 2>&1; echo $?
+hk(){ # hk <session> <command> [cwd] -- the payload is real JSON, as the harness sends it
+  python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"cwd":sys.argv[3],"tool_input":{"command":sys.argv[2]}}))' "$1" "$2" "${3:-$HKPROJ}" \
+    | TMPDIR="$TMP/hookstate" MD_HOOK_TEMP_ROOTS="$TMP/hookstate" bash "$HOOK" >/dev/null 2>&1; echo $?
 }
+# A project outside the temp directory the hook is told about, as a real
+# session's cwd is outside $TMPDIR.
+HKPROJ="$TMP/hk-project"; mkdir -p "$HKPROJ/maestro/journeys" "$TMP/hookstate"
 mkdir -p "$TMP/hookstate"
 [ "$(hk s-tap 'driver.sh tap 293 325')" = 2 ] \
   && ok "a raw driver.sh tap is blocked the first time" \
@@ -3146,9 +3149,40 @@ hk s-tap 'driver.sh tap 293 325' >/dev/null
 [ "$(hk s-dform 'D=$SKILL/bin/driver.sh; $D tap 179 481')" = 2 ] \
   && ok "the \$D=driver.sh; \$D tap form is caught" \
   || no "the \$D=driver.sh; \$D tap form is caught" "not exit 2"
-[ "$(hk s-tapon 'driver.sh tapon "^CONTINUE$"')" = 0 ] \
-  && ok "tapon (resolve by label) is not touched" \
-  || no "tapon (resolve by label) is not touched" "wrongly blocked"
+# Item 180: driving happens only through journey files, so every action verb on
+# the command line is refused, tapon included. Reading the screen is not.
+for v in "tapon '^CONTINUE\$'" "type '^PIN\$' 1234" "text hello" "key return" "launch" "kill" \
+         "dismiss" "scrollto '^Row\$'" "erase --all" "clear '^X\$'" "orient portrait" "button home"; do
+  [ "$(hk s-act "driver.sh $v")" = 2 ] \
+    && ok "driver.sh $v on the command line is refused (item 180)" \
+    || no "driver.sh $v on the command line is refused (item 180)" "not exit 2"
+done
+for v in "tree" "nodes" "find '^SUBMIT\$' --explain" "point '^SUBMIT\$'" "shot /x.png" "hierarchy" \
+         "expect '^Done\$' 10" "text" "app" "rows '^Row'"; do
+  [ "$(hk s-read "driver.sh $v")" = 0 ] \
+    && ok "driver.sh $v (reading) is not refused (item 180)" \
+    || no "driver.sh $v (reading) is not refused (item 180)" "blocked"
+done
+[ "$(hk s-alias 'S=~/.claude/skills/maestro-drive; D=$S/bin/driver.sh; DEV=x $D tapon "^OK$" && $D tree')" = 2 ] \
+  && ok "an action verb through a \$D alias is refused (item 180)" \
+  || no "an action verb through a \$D alias is refused (item 180)" "not exit 2"
+[ "$(hk s-steps2 "driver.sh script --steps 'tapon \"^OK\$\"'")" = 2 ] \
+  && ok "script --steps is refused even with no coordinates (item 180)" \
+  || no "script --steps is refused even with no coordinates (item 180)" "not exit 2"
+printf 'tapon "^OK$"\n' > "$TMP/hookstate/scratch.journey"
+[ "$(hk s-tmpj "driver.sh script $TMP/hookstate/scratch.journey")" = 2 ] \
+  && ok "a journey in a temp directory is refused (item 180)" \
+  || no "a journey in a temp directory is refused (item 180)" "not exit 2"
+[ "$(hk s-projj "driver.sh script $HKPROJ/maestro/journeys/00-login.journey 01-setup.journey")" = 0 ] \
+  && ok "journeys in the project, by path or by bare name, run (item 180)" \
+  || no "journeys in the project, by path or by bare name, run (item 180)" "blocked"
+printf '#!/bin/bash\nD=driver.sh\n$D tapon "^OK$"\n' > "$HKPROJ/drive.sh"
+[ "$(hk s-projs "bash drive.sh")" = 2 ] \
+  && ok "an action verb in a script file in the project is refused (item 180)" \
+  || no "an action verb in a script file in the project is refused (item 180)" "not exit 2"
+[ "$(hk s-suite "bash $REPO/test/run-tests.sh")" = 0 ] \
+  && ok "this toolkit's own test suite is not read (item 180)" \
+  || no "this toolkit's own test suite is not read (item 180)" "blocked"
 [ "$(hk s-nondrv 'ls tap 1 2')" = 0 ] \
   && ok "a command without driver.sh is out of scope" \
   || no "a command without driver.sh is out of scope" "wrongly blocked"
@@ -3165,8 +3199,8 @@ printf 'D=driver.sh\n$D tap 120 480\n' > "$TMP/hookstate/taps.sh"
 [ "$(hk s-file "bash $TMP/hookstate/taps.sh")" = 2 ] \
   && ok "taps in a script file under TMPDIR are blocked (item 184)" \
   || no "taps in a script file under TMPDIR are blocked (item 184)" "not exit 2"
-printf 'tap 120 480\n' > "$TMP/hookstate/rail.journey"
-[ "$(hk s-journey "driver.sh script $TMP/hookstate/rail.journey")" = 0 ] \
+printf 'tap 120 480\n' > "$HKPROJ/maestro/journeys/rail.journey"
+[ "$(hk s-journey "driver.sh script $HKPROJ/maestro/journeys/rail.journey")" = 0 ] \
   && ok "a raw tap inside a journey file is the journey's business (item 184)" \
   || no "a raw tap inside a journey file is the journey's business (item 184)" "blocked"
 [ "$(hk s-jedit "journey.sh edit login.journey 4 'tapon ^SUBMIT$' # was tap 196 549")" = 0 ] \
@@ -3183,6 +3217,7 @@ printf '{"session_id":"x","tool_input":{"command":"ls -la"}}' \
   | PATH="$NOPY" "$(command -v bash)" "$HOOK" >/dev/null 2>&1
 [ $? = 0 ] && ok "with no python3 an unrelated command still passes" \
   || no "with no python3 an unrelated command still passes" "blocked"
+rm -rf "$HKPROJ"
 
 echo
 echo "device driver: the face-up crash and the recovery invocation (items 50, 46)"

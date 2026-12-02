@@ -5,7 +5,6 @@
 - **90.** The wall shows simulators only, and a phone is a device too — gated on finding a way to stream a physical device's screen.
 - **87.** Flutter and iOS are wired in, not plugged in.
 - **107.** The `MaterialApp.router` dropdown report has not been sent upstream — re-test against Flutter 3.49 first.
-- **110.** `script --steps '…' file.journey` swallows the file name into the last step.
 - **112.** Nothing stops a second session launching onto a device another session has labelled.
 - **113.** The ssh transport only reaches a Mac; a remote Linux box with an Android emulator cannot be driven.
 - **114.** `lib/update-check.sh` is installed and nothing runs it.
@@ -28,7 +27,6 @@
 - **164.** Maestro 2.12.1 lists no phone, confirmed on a second phone and iOS 26.5.2.
 - **165.** Three phone states get a generic message or none: flat, landscape, untrusted certificate.
 - **166.** `scrollto` reported not found while the matching chips were on screen.
-- **180.** A session can drive an app one call at a time when a journey covers the screen.
 - **181.** Nothing stops a session improvising after a journey fails.
 - **182.** A session drives whatever build is installed without the user choosing it.
 - **183.** Any session can run any shell command on the Mac.
@@ -43,7 +41,7 @@ in). In order of work:
    180 and 181 apply to whichever format replays.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
-4. **180** (journey-only driving; closes **110**), **181** (lock on failure), **182** (build
+4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure), **182** (build
    gate).
 5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
@@ -554,21 +552,6 @@ reproduction, not part of the skill, and nothing installs or tests it.
 
 **Gated on.** Approval of the exact text before anything is posted.
 
-## 110. `script --steps '…' file.journey` swallows the file name into the last step — **OPEN**
-
-**Closed by item 180** when `--steps` is removed; until then its to-do stands.
-
-**What.** `driver.sh script --steps 'expect "ID - 1927-92626"' 22-cancel-request.journey`
-ran one step, printed `ok … expect "ID - 1927-92626" 22-cancel-request.journey`,
-and never ran the journey. The same happened with `--steps 'expect "Item
-Picked Up" 10' 19-deliver.journey`. Measured twice, 21 Oct 2026.
-
-**Why.** It reads as a pass. The steps that were meant to change state (a
-cancel, a deliver) did not run, and nothing said so.
-
-**To do.** Either run trailing journey names after the inline steps, or refuse
-when `--steps` is followed by anything.
-
 ## 112. Nothing stops a second session launching onto a device another session has labelled — **OPEN**
 
 **Part of the enforcement work (index, step 5).**
@@ -905,30 +888,6 @@ names neither the cause nor the fix.
 
 **To do.** Call `_pick_host` at the top of `_push` and `_pull`, as `_ssh` does, and add a test that pushes
 with three aliases and no prior `_ssh`.
-
-## 180. A session can drive an app one call at a time when a journey covers the screen — **OPEN, raised 2 Dec 2026**
-
-**What.** `driver.sh` accepts single `tap`, `tapon`, `type`, `text`, `swipe`, `key` calls and `script --steps
-'…'` from any caller. Eleven session transcripts that drove an app (21 Oct – 2 Dec 2026) were read: 9
-drove screens step by step that an existing journey covers (one ran 145 `--steps` calls against 15
-journey runs), and 6 tapped raw coordinates (134 such calls in one session, 65 in another). `SKILL.md`
-rule 1 and `gate-journey-first.sh` were both in place for all of them.
-
-**Why.** A rule in `SKILL.md` is read at the start of a session and dropped at the first unexpected
-screen. Only a refusal by the tool itself holds.
-
-**To do.**
-- Action verbs run only from journey files under the project's `JOURNEY_DIR`. `script` refuses a path
-  outside it and refuses `--steps`; single action verbs refuse on the command line. Read-only verbs
-  (`tree`, `nodes`, `find`, `shot`, `hierarchy`) stay.
-- A screen no journey covers gets a new journey file first (`journey.sh new`), then `script` runs it.
-- An exemption for sessions developing this toolkit, set only by the user through item 185's switch,
-  never by an environment variable or flag the caller can pass.
-- If item 100 moves replay to Maestro flows, `flow.sh` gets the same restriction.
-- Tests: each action verb refused outside a journey; `script` refused for a path outside
-  `JOURNEY_DIR`; the exemption read from 185's location only.
-
-Closes item 110.
 
 ## 181. Nothing stops a session improvising after a journey fails — **OPEN, raised 2 Dec 2026**
 

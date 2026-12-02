@@ -20,10 +20,12 @@ loaded that way does not stop a covered screen being hand-walked. So:
   the skill and does not belong in it.
 
 The `PreToolUse` hook (`hooks/gate-journey-first.sh`, set up in
-`reference/setup.md` § 5) is the *enforcement* half of the same idea: it refuses
-every raw coordinate tap or swipe through `driver.sh` (on the command line, in a
-`--steps` string, or in a script file under a temp directory) and every call
-straight at the driver or relay port, and names the journeys. There is no
+`reference/setup.md` § 5) is the *enforcement* half of the same idea: Claude's
+Bash calls drive the app only through journey files in the project. Every action
+verb on `driver.sh`'s command line, `script --steps`, a journey from a temp
+directory, raw coordinates, the same inside a script file, and every call
+straight at the driver or relay port are refused, and the refusal names the
+journeys. There is no
 override: running the call again does not get through. A raw tap on a node the
 tree cannot reach goes in a journey file. Prose is read before the screen is on
 the table; the hook fires while it is.

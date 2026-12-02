@@ -213,11 +213,14 @@ Add a new address when the Mac joins a new network, in three places at once:
 here, `/etc/hosts`, and a new `Host` block in `~/.ssh/config`. All three or none
 — two out of three produces a failure that looks like something else.
 
-**The journeys-first hook.** The skill ships a `PreToolUse` hook that refuses a
-raw `driver.sh tap`/`swipe` on literal coordinates **every time** — on the command
-line, inside a `--steps` string, or in a script file under a temp directory — and
-any call straight at the driver port (22087) or a relay port (9101–9199), and
-names the journeys to run instead. Hand-walking a covered screen is the most
+**The journeys-first hook.** The skill ships a `PreToolUse` hook under which
+Claude's Bash calls drive the app only through journey files in the project. It
+refuses **every time** any action verb on `driver.sh`'s command line, `script
+--steps`, a journey from a temp directory or another project, literal
+coordinates anywhere in the command, the same inside a script file the command
+runs, and any call straight at the driver port (22087) or a relay port
+(9101–9199). Reading the screen is never refused. It names the journeys to run
+instead. Hand-walking a covered screen is the most
 repeated waste in this workflow. There is no override (item 184): a raw tap on a
 node the tree cannot reach belongs in a journey file, which the hook does not
 read. It fails closed: with no `python3` it refuses any command that mentions

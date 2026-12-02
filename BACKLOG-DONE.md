@@ -4135,3 +4135,64 @@ matched, and a `.journey` file is never read: a raw tap on a node the tree canno
 No exemption was needed, so item 185's switch is not involved. Eight tests changed or added; five failed against
 the previous hook. `reference/setup.md` and `reference/driving-discipline.md` updated. Takes effect on the next
 release's install.
+
+## 180. A session can drive an app one call at a time when a journey covers the screen — **DONE**
+
+**What.** `driver.sh` accepts single `tap`, `tapon`, `type`, `text`, `swipe`, `key` calls and `script --steps
+'…'` from any caller. Eleven session transcripts that drove an app (21 Oct – 2 Dec 2026) were read: 9
+drove screens step by step that an existing journey covers (one ran 145 `--steps` calls against 15
+journey runs), and 6 tapped raw coordinates (134 such calls in one session, 65 in another). `SKILL.md`
+rule 1 and `gate-journey-first.sh` were both in place for all of them.
+
+**Why.** A rule in `SKILL.md` is read at the start of a session and dropped at the first unexpected
+screen. Only a refusal by the tool itself holds.
+
+**To do.**
+- Action verbs run only from journey files under the project's `JOURNEY_DIR`. `script` refuses a path
+  outside it and refuses `--steps`; single action verbs refuse on the command line. Read-only verbs
+  (`tree`, `nodes`, `find`, `shot`, `hierarchy`) stay.
+- A screen no journey covers gets a new journey file first (`journey.sh new`), then `script` runs it.
+- An exemption for sessions developing this toolkit, set only by the user through item 185's switch,
+  never by an environment variable or flag the caller can pass.
+- If item 100 moves replay to Maestro flows, `flow.sh` gets the same restriction.
+- Tests: each action verb refused outside a journey; `script` refused for a path outside
+  `JOURNEY_DIR`; the exemption read from 185's location only.
+
+Closes item 110.
+
+**Done, 2 Dec 2026.** Enforced in the skill's `PreToolUse` hook rather than in `driver.sh`. The hook sees only
+Claude's own Bash calls, so `driver.sh` keeps every verb for the journeys that call them and for this repo's
+test suite, and there is no override for a session to set. `hooks/gate-journey-first.py` (called by
+`gate-journey-first.sh`, which fails closed without `python3`) refuses every time:
+- an action verb on `driver.sh`'s command line, through a path or a `$D` alias: `tap`, `tapon`, `type`,
+  `text <s>`, `key`, `button`, `erase`, `clear`, `scrollto`, `swipe`, `orient`, `launch`, `kill`,
+  `clearstate`, `dismiss`;
+- `script --steps`;
+- `script` on a journey in a temp directory or outside the call's project; bare names (resolved in
+  `JOURNEY_DIR`) pass;
+- the same inside a script file the command runs, from a temp directory or the project.
+Reading the screen (`tree`, `nodes`, `find`, `point`, `rows`, `shot`, `hierarchy`, `expect`, `app`, bare `text`)
+is never refused. No exemption was needed: a session developing this toolkit drives through journeys too.
+Twenty-eight tests; sixteen failed against the previous hook. `SKILL.md` "Driving" and rule 1,
+`reference/setup.md` and `reference/driving-discipline.md` now describe journey-only driving.
+
+Limits. The hook reads command text and the scripts a command names, so a script that builds its call at run
+time can still get past it; item 183 is what closes the Mac side. The `MD_HOOK_TEMP_ROOTS` variable the tests
+use comes from the hook's own environment, which only `settings.json` sets, and item 185 found that file within
+reach of the Write tool. If item 100 moves replay to Maestro flows, `flow.sh` needs the same rule.
+
+## 110. `script --steps '…' file.journey` swallows the file name into the last step — **CLOSED**
+
+**What.** `driver.sh script --steps 'expect "ID - 1927-92626"' 22-cancel-request.journey`
+ran one step, printed `ok … expect "ID - 1927-92626" 22-cancel-request.journey`,
+and never ran the journey. The same happened with `--steps 'expect "Item
+Picked Up" 10' 19-deliver.journey`. Measured twice, 21 Oct 2026.
+
+**Why.** It reads as a pass. The steps that were meant to change state (a
+cancel, a deliver) did not run, and nothing said so.
+
+**To do.** Either run trailing journey names after the inline steps, or refuse
+when `--steps` is followed by anything.
+
+**Closed, 2 Dec 2026, by item 180.** A session can no longer run `script --steps` (the hook refuses it), so the
+swallowed file name cannot reach one. The flag remains for this repo's tests, where the bug does not arise.
