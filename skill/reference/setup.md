@@ -253,6 +253,35 @@ follows the skill and dies with it — it only ever fires on a command containin
 installing, or run `./uninstall.sh` and install nothing; a missing or
 unreferenced script does nothing.
 
+### `journey-lock.sh` — PreToolUse and PostToolUse
+
+A failed journey locks the session's driving until the user clears it (BACKLOG
+item 181). The `post` half runs after every Bash call: a `journey: FAILED` line
+in a `driver.sh` call's output, or in the marker `driver.sh` leaves under
+`$TMPDIR/maestro-drive-failed/` (so piping the output through `tail` cannot hide
+it), writes `~/.local/state/maestro-drive/locks/<session id>` naming the journey
+and line. The `pre` half runs before Bash and the file tools. While the session
+holds a lock it refuses:
+
+- any `driver.sh` verb that acts, and `script`;
+- `build.sh`, `drivers.sh`, `device.sh`, `mac.sh`, `wall.sh`, `journey.sh`,
+  `ssh`, `xcrun`, `simctl`, `flutter`, `maestro` and the driver ports;
+- reading this toolkit's `bin`, `runners`, `remote`, `hooks` or `lib`, through
+  Bash or the Read and Grep tools.
+
+Reading the screen (`tree`, `nodes`, `find`, `rows`, `point`, `shot`) and the
+docs still works. At all times, locked or not, it refuses a Bash call naming the
+lock directory or `unlock.sh`, and the Write and Edit tools on the lock
+directory. The user clears a lock in their own terminal, or with a `!` command:
+
+```sh
+~/.claude/skills/maestro-drive/bin/unlock.sh               # list, with what failed
+~/.claude/skills/maestro-drive/bin/unlock.sh <session-id>  # clear one
+```
+
+`install.sh` registers both halves; `pre` on the matcher
+`Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob`, `post` on `Bash`.
+
 ### `rig-down-on-end.sh` — SessionEnd
 
 Takes down the simulators **this session booted** when the session ends, and

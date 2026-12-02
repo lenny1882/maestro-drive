@@ -1603,6 +1603,24 @@ out=$(drv script "$TMP/fail.journey" 2>&1); rc=$?
     && ! grep -q 'unreached' <<< "$out"; } \
   && ok "a failing step stops the journey, returns non-zero, and runs no further" \
   || no "a failing step stops the journey, returns non-zero, and runs no further" "rc=$rc: $(printf '%s' "$out" | tr '\n' '|')"
+# And it leaves the failure line for the journey lock (item 181), under the
+# session id, so piping the output away cannot hide it.
+rm -rf "$TMPDIR/maestro-drive-failed"
+CLAUDE_CODE_SESSION_ID=sess-181 drv script "$TMP/fail.journey" >/dev/null 2>&1
+mk=$(cat "$TMPDIR"/maestro-drive-failed/sess-181.* 2>/dev/null)
+case "$mk" in *"journey: FAILED at $TMP/fail.journey:1"*) ok "a failed journey leaves a marker under the session id (item 181)" ;;
+  *) no "a failed journey leaves a marker under the session id (item 181)" "got: $mk $(ls "$TMPDIR/maestro-drive-failed" 2>&1)" ;; esac
+rm -rf "$TMPDIR/maestro-drive-failed"
+# The failure names the journeys whose first step is an expect that matches
+# the screen the run stopped on (item 181).
+mkdir -p "$TMP/here"
+printf 'expect ^ZZNOPE$\n' > "$TMP/here/01-fail.journey"
+printf '# comment\nlog starting\nexpect "^SCAN$"\ntapon x\n' > "$TMP/here/02-from-here.journey"
+printf 'expect "^Nowhere At All$"\n' > "$TMP/here/03-elsewhere.journey"
+out=$(drv script "$TMP/here/01-fail.journey" 2>&1)
+{ grep -q '02-from-here.journey' <<< "$out" && ! grep -q '03-elsewhere' <<< "$out"; } \
+  && ok "a failure names the journeys that start on the screen it stopped on (item 181)" \
+  || no "a failure names the journeys that start on the screen it stopped on (item 181)" "$(printf '%s' "$out" | tail -5 | tr '\n' '|')"
 
 echo
 echo "a dead device driver names the real cause, not the relay (item 46)"
@@ -5677,6 +5695,81 @@ out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/wall.sh" label $LGM mine 2>&1
 { [ "$rc" = 0 ] && grep -q 'by=blue' "$LG/labels/$LGM"; } \
   && ok "wall.sh label still labels an unlabelled device (item 112)" \
   || no "wall.sh label still labels an unlabelled device (item 112)" "rc=$rc: $out"
+
+echo
+echo "a failed journey locks the session's driving until the user clears it (item 181)"
+LK="$TMP/locks"; LOCKH="$REPO/hooks/journey-lock.sh"
+LF="$TMP/failed"; mkdir -p "$LF"
+lpost(){ # lpost <session> <command> <output>
+  python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"cwd":"/p","tool_name":"Bash","tool_input":{"command":sys.argv[2]},"tool_response":{"stdout":sys.argv[3],"stderr":""}}))' "$1" "$2" "$3" \
+    | MD_LOCK_DIR="$LK" MD_FAILED_DIR="$LF" bash "$LOCKH" post >/dev/null 2>&1
+}
+lpre(){ # lpre <session> <tool> <command-or-path>
+  python3 -c '
+import json,sys
+s,t,v=sys.argv[1:4]
+inp={"command":v} if t=="Bash" else {"file_path":v}
+print(json.dumps({"session_id":s,"cwd":"/p","tool_name":t,"tool_input":inp}))' "$1" "$2" "$3" \
+    | MD_LOCK_DIR="$LK" bash "$LOCKH" pre >/dev/null 2>&1; echo $?
+}
+D='~/.claude/skills/maestro-drive/bin/driver.sh'
+lpost s-ok 'driver.sh script 00-login.journey' '== 00-login.journey
+  ok   00-login.journey:4  tapon "^SUBMIT$"'
+[ -e "$LK/s-ok" ] && no "a passing journey writes no lock" "locked" || ok "a passing journey writes no lock"
+lpost s-fail 'S=x; $S/bin/driver.sh script 00-login.journey 01-setup.journey' '== 00-login.journey
+journey: FAILED at /p/maestro/journeys/00-login.journey:17 — type "^Enter The PIN$" ${APP_PIN}'
+grep -q '"line": 17' "$LK/s-fail" 2>/dev/null \
+  && ok "journey: FAILED writes a lock naming the journey and line" \
+  || no "journey: FAILED writes a lock naming the journey and line" "$(cat "$LK/s-fail" 2>&1)"
+lpost s-other 'grep FAILED log.txt' 'journey: FAILED at x.journey:3'
+[ -e "$LK/s-other" ] && no "FAILED in output that is not a driver.sh call writes no lock" "locked" \
+  || ok "FAILED in output that is not a driver.sh call writes no lock"
+# Output piped away: driver.sh's marker file still locks, for its own session only.
+printf 'journey: FAILED at /p/maestro/journeys/02-search.journey:9 — tapon "^Go$"\n' > "$LF/s-pipe.4242.9"
+printf 'journey: FAILED at /p/x.journey:1 — tapon "^X$"\n' > "$LF/s-elsewhere.4243.1"
+lpost s-pipe "$D script 02-search.journey | tail -1" '  ok   02-search.journey:8  expect "^Results$"'
+grep -q '"line": 9' "$LK/s-pipe" 2>/dev/null \
+  && ok "a failure piped through tail still locks, from driver.sh's marker" \
+  || no "a failure piped through tail still locks, from driver.sh's marker" "$(ls "$LK" "$LF")"
+[ -e "$LF/s-pipe.4242.9" ] && no "the marker is removed once read" "still there" || ok "the marker is removed once read"
+[ -e "$LK/s-elsewhere" ] && no "another session's marker does not lock this one" "locked" \
+  || { [ -e "$LF/s-elsewhere.4243.1" ] && ok "another session's marker does not lock this one, and is left for it" \
+       || no "another session's marker does not lock this one, and is left for it" "consumed"; }
+rm -f "$LK/s-pipe"
+D='~/.claude/skills/maestro-drive/bin/driver.sh'
+for c in "$D script 00-login.journey" "$D tapon '^SUBMIT\$'" "$D launch" "$REPO/bin/drivers.sh up X" \
+         "$REPO/bin/build.sh" "ssh mac-home xcrun simctl launch booted x" "mac.sh 'ls'" \
+         "maestro test flow.yaml" "curl http://m:22087/touch" "cat ~/.claude/skills/maestro-drive/bin/resolve.py"; do
+  [ "$(lpre s-fail Bash "$c")" = 2 ] && ok "locked: refused: $c" || no "locked: refused: $c" "passed"
+done
+for c in "$D tree" "$D find '^SUBMIT\$' --explain" "$D nodes | head" "$D shot /x.png" "git status" \
+         "cat ~/.claude/skills/maestro-drive/reference/journeys.md"; do
+  [ "$(lpre s-fail Bash "$c")" = 0 ] && ok "locked: still allowed: $c" || no "locked: still allowed: $c" "refused"
+done
+[ "$(lpre s-fail Read "$HOME/.claude/skills/maestro-drive/bin/resolve.py")" = 2 ] \
+  && ok "locked: the Read tool on the toolkit's source is refused" \
+  || no "locked: the Read tool on the toolkit's source is refused" "passed"
+[ "$(lpre s-fail Read "$HOME/.claude/skills/maestro-drive/SKILL.md")" = 0 ] \
+  && ok "locked: the Read tool on the docs is allowed" \
+  || no "locked: the Read tool on the docs is allowed" "refused"
+[ "$(lpre s-ok Bash "$D tapon '^SUBMIT\$'")" = 0 ] \
+  && ok "another session without a lock is not affected" \
+  || no "another session without a lock is not affected" "refused"
+# The lock is never Claude's to touch, locked or not.
+[ "$(lpre s-ok Write "$LK/s-fail")" = 2 ] \
+  && ok "the Write tool on a lock file is refused" || no "the Write tool on a lock file is refused" "passed"
+[ "$(lpre s-ok Bash "rm $LK/s-fail")" = 2 ] \
+  && ok "a Bash call naming the lock directory is refused" || no "a Bash call naming the lock directory is refused" "passed"
+[ "$(lpre s-ok Bash "bash ~/.claude/skills/maestro-drive/bin/unlock.sh --all")" = 2 ] \
+  && ok "a Bash call naming unlock.sh is refused" || no "a Bash call naming unlock.sh is refused" "passed"
+# unlock.sh, run by the user, lists and clears.
+ul=$(MD_LOCK_DIR="$LK" bash "$REPO/bin/unlock.sh" 2>&1)
+case "$ul" in *"s-fail"*"00-login.journey line 17"*) ok "unlock.sh lists the lock with its journey and line" ;;
+  *) no "unlock.sh lists the lock with its journey and line" "$ul" ;; esac
+MD_LOCK_DIR="$LK" bash "$REPO/bin/unlock.sh" s-fail >/dev/null 2>&1
+[ -e "$LK/s-fail" ] && no "unlock.sh <session> clears it" "still there" || ok "unlock.sh <session> clears it"
+[ "$(lpre s-fail Bash "$D tapon '^SUBMIT\$'")" = 0 ] \
+  && ok "once cleared, the session drives again" || no "once cleared, the session drives again" "refused"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

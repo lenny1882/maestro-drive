@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""A failed journey locks the session's driving until the user clears it
+(BACKLOG item 181).
+
+    journey-lock.py post   PostToolUse, matcher Bash: a `journey: FAILED` line
+                           in a driver.sh call's output writes the lock
+    journey-lock.py pre    PreToolUse, matcher Bash|Read|Write|Edit|...: while
+                           the session holds a lock, refuse everything that
+                           drives, builds, reaches the Mac or reads the
+                           toolkit's source; at all times, refuse touching a
+                           lock
+
+Why. The failure is the point at which the user's decision is needed. Read
+across eleven sessions that drove an app, nine went into source after a
+failure, six wrote scripts or ran raw simctl, flutter or maestro over ssh, and
+four relaunched or erased the app; the longest stretches cost about an hour.
+While the lock is held a session can still read the screen (tree, nodes, find,
+point, shot) and the docs, and its only useful move is to report.
+
+Where the lock lives. Hooks run outside the Bash sandbox, so the lock goes
+where a sandboxed Bash call cannot write: ~/.local/state/maestro-drive/locks/
+(item 185 measured the home directory read-only from Bash). The Write and Edit
+tools can reach it, so this hook refuses them on that path; the bridge helper
+can reach it, so a Bash call that names the lock directory or unlock.sh is
+refused too. MD_LOCK_DIR moves it, for the test suite: the hook's environment
+comes from Claude Code, not from the call it judges.
+
+Clearing. Only bin/unlock.sh, run by the user in their own terminal (a `!`
+command in Claude Code runs outside the sandbox and works too). The lock file
+names the journey, the line and the session.
+"""
+import json
+import os
+import re
+import sys
+import time
+
+LOCK_DIR = os.path.realpath(os.path.expanduser(
+    os.environ.get("MD_LOCK_DIR") or "~/.local/state/maestro-drive/locks"))
+FAILED = re.compile(r"journey: FAILED at (\S+?):(\d+)(?: — (.*))?")
+READ_VERBS = {"tree", "nodes", "find", "rows", "point", "shot", "hierarchy", "info",
+              "app", "static", "expect", "expect-not", "settle", "probe", "text"}
+# A Bash call mentioning any of these is refused while locked: it drives,
+# builds, starts or stops something, or reaches the Mac.
+LOCKED_BASH = re.compile(
+    r"\b(drivers\.sh|build\.sh|device\.sh|flow\.sh|mac\.sh|wall\.sh|publish\.sh|net\.sh|"
+    r"prefs\.sh|start\.sh|journey\.sh|ssh|scp|rsync|xcrun|simctl|xcodebuild|flutter|"
+    r"maestro|adb|emulator|idb|pkill|killall)\b")
+SOURCE_DIRS = ("bin", "runners", "remote", "hooks", "lib")
+SOURCE_REF = re.compile(r"(?:skills/maestro-drive|maestro-drive/skill)/(?:%s)/([^\s'\";|&)]*/)*([^\s'\";|&)/]*)"
+                        % "|".join(SOURCE_DIRS))
+
+
+def failure_dirs():
+    roots = [os.environ.get("TMPDIR"), "/tmp/claude-%d" % os.getuid(), "/tmp"]
+    if os.environ.get("MD_FAILED_DIR"):
+        roots = [os.environ["MD_FAILED_DIR"]]
+        return roots
+    return [os.path.join(r, "maestro-drive-failed") for r in roots if r]
+
+
+def toolkit_roots():
+    here = os.path.dirname(os.path.realpath(__file__))
+    roots = {os.path.dirname(here)}
+    roots.add(os.path.realpath(os.path.expanduser("~/.claude/skills/maestro-drive")))
+    return roots
+
+
+def lock_path(session):
+    return os.path.join(LOCK_DIR, re.sub(r"[^A-Za-z0-9_.-]", "_", session or "nosession"))
+
+
+def under(p, root):
+    return p == root or p.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def touches_lock(text):
+    t = os.path.expanduser(text)
+    return (LOCK_DIR in t or "maestro-drive/locks" in t or "unlock.sh" in t
+            or "MD_LOCK_DIR" in t)
+
+
+def driver_calls_read_only(cmd):
+    """True when every driver.sh call in cmd uses a read-only verb."""
+    for m in re.finditer(r"driver\.sh['\"]?\s+((?:--\S+\s+)*)(\S+)(\s+\S+)?", cmd):
+        verb = m.group(2)
+        if verb not in READ_VERBS:
+            return False
+        if verb == "text" and m.group(3) and not m.group(3).strip().startswith(("|", ";", "&", ">", "2>")):
+            return False
+    return True
+
+
+def post(payload):
+    resp = payload.get("tool_response") or {}
+    if isinstance(resp, dict):
+        out = "%s\n%s" % (resp.get("stdout", ""), resp.get("stderr", ""))
+    else:
+        out = str(resp)
+    cmd = (payload.get("tool_input") or {}).get("command", "") or ""
+    session = payload.get("session_id", "")
+    # driver.sh also leaves the failure line in a marker file, so output piped
+    # through tail or grep cannot hide it. Only this session's are read, and
+    # each is removed once read.
+    marked = []
+    for d in failure_dirs():
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if session and not n.startswith(session + "."):
+                continue
+            fp = os.path.join(d, n)
+            try:
+                marked.append(open(fp, errors="replace").read())
+                os.remove(fp)
+            except OSError:
+                pass
+    if "driver.sh" not in cmd and not marked:
+        return 0
+    m = FAILED.search(out) or next((FAILED.search(x) for x in marked if FAILED.search(x)), None)
+    if not m:
+        return 0
+    os.makedirs(LOCK_DIR, exist_ok=True)
+    rec = {
+        "session": payload.get("session_id", ""),
+        "cwd": payload.get("cwd", ""),
+        "journey": m.group(1),
+        "line": int(m.group(2)),
+        "step": (m.group(3) or "").strip(),
+        "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    with open(lock_path(rec["session"]), "w") as f:
+        json.dump(rec, f, indent=1)
+    sys.stderr.write(
+        "maestro-drive: journey %s failed at line %d. Driving is now locked for this "
+        "session until the user clears it. Report the failure to the user and stop.\n"
+        % (rec["journey"], rec["line"]))
+    return 0
+
+
+def refuse(rec, what):
+    sys.stderr.write("""Blocked: %s while this session's driving is locked.
+
+A journey failed: %s, line %d%s, at %s. Until the user clears the lock, this
+session can read the screen (driver.sh tree, nodes, find, point, shot) and the
+docs, and nothing else that drives, builds, reaches the Mac or reads the
+toolkit's source.
+
+Tell the user, in one message: which journey and line failed, the error, and
+what the screen shows now. Then stop. The user clears the lock in their own
+terminal with:
+
+  ~/.claude/skills/maestro-drive/bin/unlock.sh %s
+""" % (what, rec.get("journey", "?"), rec.get("line", 0),
+       (" (" + rec["step"] + ")") if rec.get("step") else "",
+       rec.get("at", "?"), rec.get("session", "")))
+    return 2
+
+
+def pre(payload):
+    tool = payload.get("tool_name", "")
+    inp = payload.get("tool_input") or {}
+    path = inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or ""
+    cmd = inp.get("command", "") or ""
+
+    # At all times: the lock is not Claude's to touch.
+    if tool == "Bash" and touches_lock(cmd):
+        sys.stderr.write("Blocked: this call names the journey lock or unlock.sh. "
+                         "Only the user clears a lock, in their own terminal.\n")
+        return 2
+    if path and tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        if under(os.path.realpath(os.path.expanduser(path)), LOCK_DIR):
+            sys.stderr.write("Blocked: the journey lock is not Claude's to write. "
+                             "Only the user clears a lock, in their own terminal.\n")
+            return 2
+
+    lp = lock_path(payload.get("session_id", ""))
+    if not os.path.exists(lp):
+        return 0
+    try:
+        rec = json.load(open(lp))
+    except Exception:
+        rec = {"journey": "?", "line": 0, "session": payload.get("session_id", "")}
+
+    if tool == "Bash":
+        if "driver.sh" in cmd and not driver_calls_read_only(cmd):
+            return refuse(rec, "this driver.sh call acts on the app")
+        # The toolkit's own name contains "maestro"; only other mentions count.
+        bare = cmd.replace("maestro-drive", "")
+        if LOCKED_BASH.search(bare) or re.search(r":(22087|91[0-9][0-9])\b", cmd):
+            return refuse(rec, "this command drives, builds or reaches the Mac")
+        for m in SOURCE_REF.finditer(os.path.expanduser(cmd)):
+            if m.group(2) != "driver.sh":
+                return refuse(rec, "this command reads the toolkit's source")
+        return 0
+
+    if path and tool in ("Read", "Grep", "Glob", "Write", "Edit", "MultiEdit"):
+        p = os.path.realpath(os.path.expanduser(path))
+        for root in toolkit_roots():
+            if any(under(p, os.path.join(root, d)) for d in SOURCE_DIRS):
+                return refuse(rec, "reading or changing the toolkit's source")
+    return 0
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    try:
+        payload = json.load(sys.stdin)
+    except Exception:
+        return 0 if mode == "post" else 2
+    if mode == "post":
+        return post(payload)
+    if mode == "pre":
+        return pre(payload)
+    sys.stderr.write("usage: journey-lock.py pre|post\n")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

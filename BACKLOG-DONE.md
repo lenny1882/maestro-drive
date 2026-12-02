@@ -4196,3 +4196,47 @@ when `--steps` is followed by anything.
 
 **Closed, 2 Dec 2026, by item 180.** A session can no longer run `script --steps` (the hook refuses it), so the
 swallowed file name cannot reach one. The flag remains for this repo's tests, where the bug does not arise.
+
+## 181. Nothing stops a session improvising after a journey fails — **DONE**
+
+**What.** After `journey: FAILED`, a session can do anything: relaunch the app, tap by hand, read
+source, write scripts. In the eleven transcripts, 9 read toolkit or app source after a failure, 6 wrote
+ad-hoc scripts or ran raw `simctl`/`flutter`/`maestro` over ssh, and 4 relaunched or erased the app
+against `SKILL.md` rule 8. The longest stretches lost about 63 and 65 minutes.
+
+**Why.** The failure is the point at which the user's decision is needed; the session's improvising
+replaces it.
+
+**To do.**
+- On `journey: FAILED`, `driver.sh` writes a lock for that device. While it is held, every verb except
+  `tree`, `nodes`, `find`, `shot` and `hierarchy` refuses, naming the failed journey and line.
+- The failure output names the journey whose header starts on the screen the run stopped on, if any.
+- Only the user clears the lock, with a command run outside Claude (item 185 says where the lock lives
+  so that Claude cannot delete it). No timeout clears it.
+- Depends on the false-failure items (178, 179, 166, 143, 163, 165): each one becomes a stop that
+  waits for the user.
+- Tests: lock written on failure; each verb refused under it; read-only verbs allowed; lock not
+  removable from a sandboxed call.
+
+**Done, 2 Dec 2026.** Built as hooks, not in `driver.sh`, so the toolkit's own tests and the user's
+terminal are unaffected and nothing in a Bash call can switch it off.
+- `hooks/journey-lock.sh post` (PostToolUse, Bash) writes `~/.local/state/maestro-drive/locks/<session id>`
+  when a `driver.sh` call prints `journey: FAILED`. `driver.sh` also leaves the failure line in
+  `$TMPDIR/maestro-drive-failed/<session id>.*`, so output piped through `tail` or `grep` still locks.
+- `hooks/journey-lock.sh pre` (PreToolUse, `Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob`)
+  refuses, while that session's lock exists: any acting `driver.sh` verb and `script`; `build.sh`,
+  `drivers.sh`, `device.sh`, `mac.sh`, `wall.sh`, `journey.sh`, `ssh`, `xcrun`, `simctl`, `flutter`,
+  `maestro` and the driver ports; reading the toolkit's `bin`, `runners`, `remote`, `hooks` and `lib`.
+  `tree`, `nodes`, `find`, `rows`, `point`, `shot` and the docs stay open.
+- At all times it refuses a Bash call naming the lock directory or `unlock.sh`, and Write or Edit on
+  the lock directory. Sandboxed Bash cannot write under home (item 185's measurement).
+- `bin/unlock.sh` lists and clears locks; the user runs it in their terminal or as a `!` command.
+- The failure output ends with the journeys in the same directory whose first `expect` matches the
+  screen the run stopped on.
+- `SKILL.md` rule 8, `reference/driving-discipline.md` and `reference/setup.md` say so.
+Thirty-one tests (28 lock, 2 marker, 1 start screen); all fail against the previous code.
+
+Changed from the to-do: the lock is per session, not per device, because the hook knows the session
+and not the device; another session's driving is unaffected. Limits: the lock's safety rests on
+Claude not being able to edit `~/.claude/settings.json` to remove the hook, which is item 185's open
+question; and a session can still call another tool the list does not name.

@@ -980,6 +980,52 @@ print('%g,%g,%g,%g' % (x0 * sf, y0 * sf, (x1 - x0) * sf, (y1 - y0) * sf))" \
 
 _journey_seen=""
 
+# After a failure: which journeys in <dir> start on the screen the run stopped
+# on (item 181). A journey states its start screen with its first step, an
+# `expect`; this reads the screen once and tries each one against it. It says
+# where the run is, so the report to the user can name the journey that would
+# pick up from here, rather than a session working that out by hand.
+_journeys_starting_here() {  # _journeys_starting_here <dir> <failed-file>
+  local h; h=$(mktemp "${TMPDIR:-/tmp}/md-here.XXXXXX") || return 0
+  _hier > "$h" 2>/dev/null || { rm -f "$h"; return 0; }
+  python3 - "$1" "$2" "$h" "$HERE/resolve.py" "$SCREEN_W" "$SCREEN_H" <<'PY'
+import glob, os, shlex, subprocess, sys
+d, failed, h, resolve, w, ht = sys.argv[1:7]
+hits = []
+for f in sorted(glob.glob(os.path.join(d, "*.journey"))):
+    if os.path.realpath(f) == os.path.realpath(failed):
+        continue
+    first = None
+    for line in open(f, errors="replace"):
+        t = line.strip()
+        if not t or t.startswith("#") or t.startswith("log "):
+            continue
+        first = t
+        break
+    if not first:
+        continue
+    try:
+        a = shlex.split(first)
+    except ValueError:
+        continue
+    if len(a) < 2 or a[0] != "expect":
+        continue
+    with open(h) as inp:
+        r = subprocess.run([sys.executable, resolve, a[1], "--width", w, "--height", ht,
+                            "--point", "--index", "0"], stdin=inp,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if r.returncode == 0:
+        hits.append("%s (expect %s)" % (os.path.basename(f), a[1]))
+if hits:
+    print("--- journeys that start on this screen ---")
+    for x in hits:
+        print("  " + x)
+else:
+    print("--- no journey in %s starts on this screen ---" % d)
+PY
+  rm -f "$h"
+}
+
 _journey() {  # _journey <file> <depth>
   local file=$1 depth=${2:-0} here line n=0 rc fd
   [ -r "$file" ] || { echo "journey: cannot read $file" >&2; return 1; }
@@ -1062,8 +1108,14 @@ _journey() {  # _journey <file> <depth>
     esac
     if [ "$rc" -ne 0 ]; then
       echo "journey: FAILED at $file:$n — $line" >&2
+      # The journey lock (item 181) reads this as well as the output, so a
+      # failure piped through tail or grep still locks the session.
+      _fd="${TMPDIR:-/tmp}/maestro-drive-failed"
+      mkdir -p "$_fd" 2>/dev/null && printf 'journey: FAILED at %s:%s — %s\n' "$file" "$n" "$line" \
+        > "$_fd/${CLAUDE_CODE_SESSION_ID:-nosession}.$$.$n" 2>/dev/null
       echo "--- screen at the point of failure ---" >&2
       "$0" tree >&2
+      _journeys_starting_here "$(dirname "$file")" "$file" >&2
       exec {fd}<&-
       return "$rc"
     fi

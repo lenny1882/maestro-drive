@@ -27,7 +27,6 @@
 - **164.** Maestro 2.12.1 lists no phone, confirmed on a second phone and iOS 26.5.2.
 - **165.** Three phone states get a generic message or none: flat, landscape, untrusted certificate.
 - **166.** `scrollto` reported not found while the matching chips were on screen.
-- **181.** Nothing stops a session improvising after a journey fails.
 - **182.** A session drives whatever build is installed without the user choosing it.
 - **183.** Any session can run any shell command on the Mac.
 - **185.** No place is known where only the user can write a switch the toolkit reads.
@@ -41,7 +40,7 @@ in). In order of work:
    180 and 181 apply to whichever format replays.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
-4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure), **182** (build
+4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done), **182** (build
    gate).
 5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
@@ -888,27 +887,6 @@ names neither the cause nor the fix.
 
 **To do.** Call `_pick_host` at the top of `_push` and `_pull`, as `_ssh` does, and add a test that pushes
 with three aliases and no prior `_ssh`.
-
-## 181. Nothing stops a session improvising after a journey fails — **OPEN, raised 2 Dec 2026**
-
-**What.** After `journey: FAILED`, a session can do anything: relaunch the app, tap by hand, read
-source, write scripts. In the eleven transcripts, 9 read toolkit or app source after a failure, 6 wrote
-ad-hoc scripts or ran raw `simctl`/`flutter`/`maestro` over ssh, and 4 relaunched or erased the app
-against `SKILL.md` rule 8. The longest stretches lost about 63 and 65 minutes.
-
-**Why.** The failure is the point at which the user's decision is needed; the session's improvising
-replaces it.
-
-**To do.**
-- On `journey: FAILED`, `driver.sh` writes a lock for that device. While it is held, every verb except
-  `tree`, `nodes`, `find`, `shot` and `hierarchy` refuses, naming the failed journey and line.
-- The failure output names the journey whose header starts on the screen the run stopped on, if any.
-- Only the user clears the lock, with a command run outside Claude (item 185 says where the lock lives
-  so that Claude cannot delete it). No timeout clears it.
-- Depends on the false-failure items (178, 179, 166, 143, 163, 165): each one becomes a stop that
-  waits for the user.
-- Tests: lock written on failure; each verb refused under it; read-only verbs allowed; lock not
-  removable from a sandboxed call.
 
 ## 182. A session drives whatever build is installed without the user choosing it — **OPEN, raised 2 Dec 2026**
 

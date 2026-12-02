@@ -1266,6 +1266,14 @@ jq -e '[.hooks.PreToolUse[]?.hooks[]?.command] | any(endswith("hooks/gate-journe
   && ok "registers the PreToolUse gate hook" \
   || no "registers the PreToolUse gate hook" "not in settings.json"
 
+jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob") | .hooks[].command] | any(endswith("hooks/journey-lock.sh pre"))' \
+  "$CLAUDE_DIR/settings.json" >/dev/null \
+  && ok "registers the journey lock on Bash and the file tools (item 181)" \
+  || no "registers the journey lock on Bash and the file tools (item 181)" "$(jq -c '.hooks.PreToolUse' "$CLAUDE_DIR/settings.json")"
+jq -e '[.hooks.PostToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(endswith("hooks/journey-lock.sh post"))' \
+  "$CLAUDE_DIR/settings.json" >/dev/null \
+  && ok "registers the journey lock's PostToolUse half (item 181)" \
+  || no "registers the journey lock's PostToolUse half (item 181)" "$(jq -c '.hooks.PostToolUse' "$CLAUDE_DIR/settings.json")"
 jq -e '[.hooks.SessionEnd[]?.hooks[]?.command] | any(endswith("hooks/rig-down-on-end.sh"))' \
   "$CLAUDE_DIR/settings.json" >/dev/null \
   && ok "registers the SessionEnd rig-down hook" \
@@ -1274,10 +1282,10 @@ jq -e '[.hooks.SessionEnd[]?.hooks[]?.command] | any(endswith("hooks/rig-down-on
 # Both hooks are invoked as "bash <path>", not by bare path: ~/.claude refuses
 # chmod +x, so a hook there cannot be relied on to carry its exec bit.
 jq -e '[.hooks | .. | .command? // empty | select(contains("maestro-drive"))]
-       | length == 2 and all(startswith("bash /"))' \
+       | length == 4 and all(startswith("bash /"))' \
   "$CLAUDE_DIR/settings.json" >/dev/null \
-  && ok "both hooks run through bash, by absolute path" \
-  || no "both hooks run through bash, by absolute path" "$(jq -c '[.hooks|..|.command?//empty]' "$CLAUDE_DIR/settings.json")"
+  && ok "all four hook commands run through bash, by absolute path" \
+  || no "all four hook commands run through bash, by absolute path" "$(jq -c '[.hooks|..|.command?//empty]' "$CLAUDE_DIR/settings.json")"
 
 # The ordering point: two separate matcher "Bash" entries, not one merged entry.
 jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash")] as $b

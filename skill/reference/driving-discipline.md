@@ -78,11 +78,13 @@ which is why they are rules, not tips.
   point missed, and `find --explain` showed a pure offset with no rotation term
   (item 57).
 
-- **Never restart the app in response to a failure — read the hierarchy first.**
-  When a journey fails or the screen is unexpected, the hierarchy already has the
-  field values, placeholders and layout — enough to decide whether to dismiss a
-  keyboard, tap what is on screen, or run a different journey. Restarting discards
-  state that was already correct and costs 30–60 seconds each time. Example: a
+- **A failed journey locks driving until the user clears it (item 181).** The
+  hierarchy already has the field values, placeholders and layout, and the failure
+  output lists the journeys that start on the screen it stopped on: that is the
+  report. The hooks refuse everything else that drives, builds, reaches the Mac or
+  reads the toolkit's source until the user runs `bin/unlock.sh`. Restarting the
+  app would have discarded state that was already correct and cost 30–60 seconds
+  each time. Example: a
   login sets the store, then `02-setup` fails because the location list has
   changed. The hierarchy shows the location field already empty and the store
   already set. Relaunching instead loses the stored store, and the login journey

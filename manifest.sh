@@ -15,6 +15,8 @@
 # So install.sh now registers all three:
 #
 #   PreToolUse/Bash  hooks/gate-journey-first.sh   settings.json
+#   PreToolUse/Bash|Read|Write|Edit|...  hooks/journey-lock.sh pre   settings.json
+#   PostToolUse/Bash hooks/journey-lock.sh post    settings.json
 #   SessionEnd       hooks/rig-down-on-end.sh      settings.json
 #   mcpServers       bin/mcp.sh                    ~/.claude.json
 #
@@ -66,6 +68,11 @@ HOOK_DIR="$CLAUDE_DIR/skills/maestro-drive/hooks"
 # middle of a session.
 GATE_CMD="bash $HOOK_DIR/gate-journey-first.sh"
 RIGDOWN_CMD="bash $HOOK_DIR/rig-down-on-end.sh"
+LOCKPRE_CMD="bash $HOOK_DIR/journey-lock.sh pre"
+LOCKPOST_CMD="bash $HOOK_DIR/journey-lock.sh post"
+# The journey lock (BACKLOG item 181) has to see the file tools as well as
+# Bash: Write and Edit reach the lock directory, and Read reaches the source.
+LOCK_MATCHER="Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob"
 
 # Reads the stripped settings.json on stdin and adds this package's entries.
 #
@@ -76,11 +83,14 @@ RIGDOWN_CMD="bash $HOOK_DIR/rig-down-on-end.sh"
 # packages that know nothing about each other. setup.md section 5 says the
 # same.
 settings_merge() {
-  jq --arg gate "$GATE_CMD" --arg rigdown "$RIGDOWN_CMD" '
+  jq --arg gate "$GATE_CMD" --arg rigdown "$RIGDOWN_CMD" \
+     --arg lockpre "$LOCKPRE_CMD" --arg lockpost "$LOCKPOST_CMD" --arg lockm "$LOCK_MATCHER" '
     def add($event; $entry):
       .hooks //= {}
       | .hooks[$event] = ((.hooks[$event] // []) + [$entry]);
     add("PreToolUse"; {matcher: "Bash", hooks: [{type: "command", command: $gate}]})
+    | add("PreToolUse"; {matcher: $lockm, hooks: [{type: "command", command: $lockpre}]})
+    | add("PostToolUse"; {matcher: "Bash", hooks: [{type: "command", command: $lockpost}]})
     | add("SessionEnd"; {hooks: [{type: "command", command: $rigdown}]})
   '
 }
@@ -135,6 +145,8 @@ REGISTRATIONS=(
   "skills/maestro-drive"
   "settings.json  PreToolUse/Bash  hooks/gate-journey-first.sh"
   "settings.json  SessionEnd       hooks/rig-down-on-end.sh"
+  "settings.json  PreToolUse/$LOCK_MATCHER  hooks/journey-lock.sh pre"
+  "settings.json  PostToolUse/Bash  hooks/journey-lock.sh post"
   ".claude.json   mcpServers       bin/mcp.sh as \"$MCP_NAME\""
   ".claude.json   mcpServers       bin/bridge-mcp.py as \"$MCP_BRIDGE_NAME\" (only if asked for)"
 )

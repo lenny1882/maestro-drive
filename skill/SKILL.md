@@ -765,14 +765,16 @@ with this skill.
    appearance. Source, the app's or this toolkit's, says what the code was
    meant to do, not what is on the screen: it is never the next step when a
    journey fails. When the hierarchy cannot answer, stop and tell the user.
-8. **Never restart the app in response to a failure.** When a journey fails or
-   the screen is in an unexpected state, read the hierarchy — it already carries
-   the field values, placeholders and layout. Decide from what it shows: dismiss
-   a keyboard, tap what is already on screen, or run a different journey.
-   Restarting discards state that was already correct (a remembered store, a
-   completed login) and costs 30–60 seconds. A restart after a journey failure
-   loses a stored store, and the login journey then fails because the screen it
-   expects is gone; the hierarchy would have shown the store was already set.
+8. **A failed journey is reported, not worked around.** `journey: FAILED`
+   locks the session's driving (item 181): the skill's hooks then refuse every
+   call that drives, builds, reaches the Mac or reads this toolkit's source,
+   until the user clears the lock in their own terminal with `bin/unlock.sh`.
+   Reading the screen and the docs still works. The failure output ends with
+   the screen and the journeys whose first `expect` matches it. Tell the user,
+   in one message: the journey and line, the error, what the hierarchy shows,
+   and which journey would pick up from here. Then stop. Restarting the app was
+   never the answer either: it discards state that was already correct (a
+   remembered store, a completed login) and costs 30–60 seconds.
 9. **Put residency on the Mac.** Every Bash call here is its own PID and network
    namespace, so no tunnel, socket or background process survives. The Mac has
    no such limit and is reachable by name over HTTP through the sandbox proxy.
