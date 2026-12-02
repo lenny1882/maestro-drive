@@ -961,6 +961,30 @@ So no path in the user's home is user-only: a file the user can write, Claude ca
 Write tool or the bridge, and a hook or permission rule that forbids it lives in `settings.json`,
 which the Write tool may reach.
 
+**Measured 2 Dec 2026, a Claude Code deny rule instead of `/etc`.** The user preferred not to use
+`/etc`. With `"Edit(~/.local/state/maestro-drive/probe/**)"` added to `permissions.deny` in
+`~/.claude/settings.json` during a running session in auto mode:
+- the Write tool on `probe/claude` was refused at once ("File is in a directory that is denied by
+  your permission settings") and no file was written, so a permissions edit takes effect mid-session;
+- the user's own `!` command created `probe/bang`, so the rule does not touch the user's commands.
+
+The docs (code.claude.com/docs/en/permissions) say "`Edit` rules apply to all built-in tools that edit
+files" and "Deny rules block in every mode, including `bypassPermissions`".
+
+The rule holds only if a session cannot remove it or run shell outside the sandbox. Per the docs,
+these run outside the sandbox and a session can create them with the Write tool:
+- hooks, `statusLine` and `apiKeyHelper` in any `settings.json`;
+- MCP servers in `~/.claude.json` or a project `.mcp.json`;
+- `!` commands in skills under `~/.claude/skills/` or a project's `.claude/skills/`;
+- plugins under `~/.claude/plugins/`.
+
+The bridge helper also runs shell outside the sandbox. So the deny set must cover all of those files
+as well as the lock and confirmation folder, and the bridge server must not be registered by default.
+
+Not tested:
+- the same rule on `~/.claude/settings.json` itself;
+- whether a skill's `!` commands run inside the sandbox.
+
 **What would hold.** A file Claude's processes cannot write by any route is one the user's account
 cannot write either: owned by root, written only through `sudo`. The sandbox blocks `sudo`; the
 bridge runs without a terminal, so `sudo` there needs either a password it does not have or a
