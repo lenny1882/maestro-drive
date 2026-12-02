@@ -4055,3 +4055,33 @@ session's `find` printed; after it, `196.5 550.2`. Not yet run against the app.
 
 A screen whose real screen-point contents all fit in the top-left third under a 1/3 marker would now be scaled
 wrongly. None has been seen.
+
+## 179. `type` into a PIN field fails its check against the unscaled tap point — **DONE**
+
+**What.** On the screen in item 178, `type "^Enter The PIN$" ${APP_PIN}` failed with `typed: "…" did not land
+as typed: the field at the tapped point holds "(empty)"`. Nothing had focus, so `typed.py` took the `by_point`
+path with the point `_type` tapped, which was the unscaled one from item 178. In the tree read for the check the
+PIN field reported as `textfield` (element type 49) holding its hint, so the secure-field exemption, which
+tests for type 50 only, did not apply. In a later run of `00-login-store-set.journey` the same field reported
+as `securefld` holding `•••••` after the type step, and the journey still stopped at that step; the filtered
+output of that run does not show whether `typed.py` or the tap failed it.
+
+**Why.** A login journey fails at its PIN step whether or not the PIN arrived, and the message blames a missed
+tap without saying whether the field was secure.
+
+**To do.** Fix item 178 first and rerun the login journey: if the tap lands, the check may pass with no change
+here. If it still fails, capture the hierarchy `typed.py` reads at that moment, and treat a field as secure
+when it is type 50 or its value is all `•`, in both the focused and the `by_point` paths, with a test for
+each.
+
+**Also.** The failure message prints the typed text: `typed: "55083" did not land as typed`. When the
+text came from an `APP_*` credential, or the field is secure, print its length instead
+(`typed: 5 characters did not land`), and add a test that no `APP_*` value appears in the output.
+
+**Done, 2 Dec 2026.** `typed.py` treats a field as secure when it is element type 50 or its value is made only of
+mask characters (`•`, `●`, `∙`, `·`, `*`), in both the focused and the by-point paths: the obscured Flutter PIN
+field reported as type 49 before focus. Both failure messages replace every `APP_*` value except `APP_ID` with
+`<APP_PIN, 5 characters>`. Four tests, each failing against the previous `typed.py`. The by-point failure on
+2 Dec came from the unscaled tap point, which item 178 fixes. The later run, where the field showed `•••••` as
+type 50 and the journey still stopped at the type step, was not explained from the filtered output; if it recurs,
+the full step output is needed.

@@ -24,6 +24,10 @@ Two things this deliberately does NOT do:
 - **A secure field is exempt.** It never shows what it holds, so a PIN that
   arrived perfectly is invisible here; when the focused field is secure this says
   nothing rather than failing a login journey on its own PIN step.
+  Secure means element type 50, or a value made only of mask characters: an
+  obscured Flutter field reports as type 49 until it has focus (item 179).
+  A failure message never prints an `APP_*` value; it names the variable and
+  the length instead.
 - **Nothing focused means no check.** If no node has focus there is no field to
   read the value from, so this says so and passes rather than falling back to a
   tree-wide search that reads as a check and is not one. A tap that missed onto
@@ -41,6 +45,7 @@ dropdown failure behind item 14 puts `LOC1` in the field correctly and commits
 `4001` anyway; only an `expect` on the committed value catches that.
 """
 import json
+import os
 import sys
 
 from fieldvalue import fields, holds
@@ -53,6 +58,41 @@ CONTENT_KEYS = ("value", "label", "title")
 
 def norm(v):
     return " ".join(str(v).split())
+
+
+# What an obscured field shows instead of its text. Flutter's obscured
+# TextField reports elementType 49 before it has focus and 50 after, and in
+# both it shows only these (BACKLOG item 179).
+MASK = set("\u2022\u25cf\u2219\u00b7*")
+
+
+def is_secure(node):
+    """A secure field, by its type or by a value made only of mask characters."""
+    if node.get("elementType") == SECURE_FIELD:
+        return True
+    v = norm(node.get("value") or "").replace(" ", "")
+    return bool(v) and set(v) <= MASK
+
+
+def secrets():
+    """The conf's APP_* values, other than the bundle id, longest first."""
+    out = []
+    for k, v in os.environ.items():
+        if k.startswith("APP_") and k != "APP_ID" and v:
+            out.append((k, v))
+    return sorted(out, key=lambda kv: -len(kv[1]))
+
+
+def redact(text):
+    """Replace every APP_* value in text with its name and length.
+
+    A failure message names what was typed and what the field holds, and a
+    credential typed through a journey is both (item 179: a PIN printed in
+    plain text on a failed check)."""
+    text = str(text)
+    for k, v in secrets():
+        text = text.replace(v, "<%s, %d characters>" % (k, len(v)))
+    return text
 
 
 def field_texts(node):
@@ -81,7 +121,7 @@ def by_point(root, wanted, raw, x, y):
         return 0
     at_point = [f for f in all_fields if holds(f.get("frame") or {}, x, y)]
     candidates = at_point or all_fields
-    if any(f.get("elementType") == SECURE_FIELD for f in candidates):
+    if any(is_secure(f) for f in candidates):
         return 0
     values = [norm(f.get("value") or "") for f in candidates]
     if wanted in values:
@@ -89,7 +129,8 @@ def by_point(root, wanted, raw, x, y):
     where = "the field at the tapped point holds" if at_point else "no field holds it; they hold"
     print('typed: "%s" did not land as typed: %s %s. A missed tap types into whatever '
           "had focus, and typing into a field that already held a value appends to it."
-          % (raw, where, ", ".join('"%s"' % (v or "(empty)") for v in values)), file=sys.stderr)
+          % (redact(raw), where, ", ".join('"%s"' % (redact(v) or "(empty)") for v in values)),
+          file=sys.stderr)
     return 1
 
 
@@ -114,7 +155,7 @@ def main():
         print("typed: nothing has focus, so there is no field to read the typed "
               "value from — passing without checking (item 31)", file=sys.stderr)
         return 0
-    if node.get("elementType") == SECURE_FIELD:
+    if is_secure(node):
         return 0
 
     have = list(field_texts(node))
@@ -123,7 +164,7 @@ def main():
     shown = have[0] if have else "(empty)"
     print('typed: the focused field holds "%s", not "%s" — the text did not land '
           "as typed. A missed tap types into whatever had focus, and typing into "
-          "a field that already held a value appends to it." % (shown, sys.argv[1]),
+          "a field that already held a value appends to it." % (redact(shown), redact(sys.argv[1])),
           file=sys.stderr)
     return 1
 

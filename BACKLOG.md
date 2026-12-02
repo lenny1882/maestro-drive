@@ -29,7 +29,6 @@
 - **164.** Maestro 2.12.1 lists no phone, confirmed on a second phone and iOS 26.5.2.
 - **165.** Three phone states get a generic message or none: flat, landscape, untrusted certificate.
 - **166.** `scrollto` reported not found while the matching chips were on screen.
-- **179.** `type` into a PIN field fails its check against the unscaled tap point.
 - **180.** A session can drive an app one call at a time when a journey covers the screen.
 - **181.** Nothing stops a session improvising after a journey fails.
 - **182.** A session drives whatever build is installed without the user choosing it.
@@ -45,7 +44,7 @@ in). In order of work:
 2. **100**'s direction decided: whether replay stays as journeys or moves to Maestro flows.
    180 and 181 apply to whichever format replays.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
-   **178** (done), **179**, **166**, **143**, **163**, **165**.
+   **178** (done), **179** (done), **166**, **143**, **163**, **165**.
 4. **180** (journey-only driving; closes **110**), **181** (lock on failure), **182** (build
    gate).
 5. **109** then **112** (device ownership; 112 reads the labels 109 corrupts).
@@ -917,30 +916,6 @@ names neither the cause nor the fix.
 
 **To do.** Call `_pick_host` at the top of `_push` and `_pull`, as `_ssh` does, and add a test that pushes
 with three aliases and no prior `_ssh`.
-
-## 179. `type` into a PIN field fails its check against the unscaled tap point — **OPEN, raised 2 Dec 2026**
-
-**Part of the enforcement work (index, step 3).**
-
-**What.** On the screen in item 178, `type "^Enter The PIN$" ${APP_PIN}` failed with `typed: "…" did not land
-as typed: the field at the tapped point holds "(empty)"`. Nothing had focus, so `typed.py` took the `by_point`
-path with the point `_type` tapped, which was the unscaled one from item 178. In the tree read for the check the
-PIN field reported as `textfield` (element type 49) holding its hint, so the secure-field exemption, which
-tests for type 50 only, did not apply. In a later run of `00-login-store-set.journey` the same field reported
-as `securefld` holding `•••••` after the type step, and the journey still stopped at that step; the filtered
-output of that run does not show whether `typed.py` or the tap failed it.
-
-**Why.** A login journey fails at its PIN step whether or not the PIN arrived, and the message blames a missed
-tap without saying whether the field was secure.
-
-**To do.** Fix item 178 first and rerun the login journey: if the tap lands, the check may pass with no change
-here. If it still fails, capture the hierarchy `typed.py` reads at that moment, and treat a field as secure
-when it is type 50 or its value is all `•`, in both the focused and the `by_point` paths, with a test for
-each.
-
-**Also.** The failure message prints the typed text: `typed: "55083" did not land as typed`. When the
-text came from an `APP_*` credential, or the field is secure, print its length instead
-(`typed: 5 characters did not land`), and add a test that no `APP_*` value appears in the output.
 
 ## 180. A session can drive an app one call at a time when a journey covers the screen — **OPEN, raised 2 Dec 2026**
 

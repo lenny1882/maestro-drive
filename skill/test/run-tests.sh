@@ -694,6 +694,18 @@ TF '{"elementType":50,"value":"••••","frame":{"X":10,"Y":100,"Width":300
 [ $? = 0 ] && ok "by point: a secure field suspends the check" || no "by point: a secure field suspends the check" "failed"
 TF '{"elementType":49,"hasFocus":true,"value":"other","frame":{"X":10,"Y":100,"Width":300,"Height":50}},{"elementType":49,"value":"LOC1","frame":{"X":10,"Y":200,"Width":300,"Height":50}}' | $T LOC1 20 210 >/dev/null 2>&1
 [ $? = 1 ] && ok "a focused field still wins over the point" || no "a focused field still wins over the point" "passed"
+TF '{"elementType":49,"value":"•••••","frame":{"X":10,"Y":100,"Width":300,"Height":50}}' | $T 55083 20 110 >/dev/null 2>&1
+[ $? = 0 ] && ok "by point: a type-49 field showing only mask characters is secure (item 179)" || no "by point: a type-49 field showing only mask characters is secure (item 179)" "failed"
+printf '%s' '{"axElement":{"elementType":2,"children":[{"elementType":49,"hasFocus":true,"value":"•••••"}]}}' | $T 55083 >/dev/null 2>&1
+[ $? = 0 ] && ok "a focused type-49 field showing only mask characters is secure (item 179)" || no "a focused type-49 field showing only mask characters is secure (item 179)" "failed"
+out=$(TF "$(fld "")" | APP_PIN=55083 $T 55083 20 110 2>&1); rc=$?
+case "$out" in *55083*) no "a failure message never prints an APP_ value (item 179)" "printed: $out" ;;
+  *"<APP_PIN, 5 characters>"*) [ "$rc" = 1 ] && ok "a failure message never prints an APP_ value (item 179)" || no "a failure message never prints an APP_ value (item 179)" "rc=$rc" ;;
+  *) no "a failure message never prints an APP_ value (item 179)" "got: $out" ;; esac
+out=$(printf '%s' '{"axElement":{"elementType":2,"children":[{"elementType":49,"hasFocus":true,"value":"5508"}]}}' | APP_PIN=55083 $T 55083 2>&1)
+case "$out" in *55083*) no "the focused-field message never prints an APP_ value (item 179)" "printed: $out" ;;
+  *"<APP_PIN, 5 characters>"*) ok "the focused-field message never prints an APP_ value (item 179)" ;;
+  *) no "the focused-field message never prints an APP_ value (item 179)" "got: $out" ;; esac
 
 # Nothing focused: no field to read, so it says so and passes rather than a
 # tree-wide search that is not really a check.
