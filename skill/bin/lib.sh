@@ -509,8 +509,10 @@ _label_by() {
 # and a label from a previous day belongs to work that has ended.
 #
 # Prints the refusal on stderr and returns 1; returns 0 on no label, an
-# unreadable one, our own, or one from a previous day. LABEL_GUARD=off skips it,
-# for the person who has checked with the other session. Callable by a
+# unreadable one, our own, or one from a previous day. LABEL_GUARD=off skips it;
+# the refusal no longer advertises that, because the session reading it is the
+# one it exists to stop (enforcement, BACKLOG item 185 decides the user-only
+# switch that replaces it). Callable by a
 # dependent that sources this file: flutter-hot-reload-mac 2.0's start.sh calls
 # it before launching.
 _label_guard() {  # _label_guard <udid>
@@ -527,9 +529,9 @@ printf '%s|%s|%s|%s\n' \"\$(date -r \"\$L\" +%Y-%m-%d 2>/dev/null)\" \"\$(date +
   [ -n "$by" ] && [ "$by" != "$mine" ] || return 0
   [ -n "$day" ] && [ "$day" = "$today" ] || return 0
   echo "$udid is labelled by another session today: $by${name:+ (named $name)}." >&2
-  echo "  Launching onto it terminates the app that session is driving and replaces" >&2
-  echo "  its build. Use another device, or ask that session to let it go." >&2
-  echo "  LABEL_GUARD=off launches anyway, once you have checked with it." >&2
+  echo "  Launching onto it, relabelling it or clearing its label takes it from that" >&2
+  echo "  session. Use a device this session booted, or tell the user which session" >&2
+  echo "  holds this one. Do not take it." >&2
   return 1
 }
 

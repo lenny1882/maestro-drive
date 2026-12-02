@@ -148,6 +148,9 @@ case "${1:-start}" in
     fi
     [ -n "$name" ] || { _label_usage >&2; exit 2; }
     [ -n "$udid" ] || udid=$(_dev) || exit 1
+    # Relabelling a device another session named today hides who holds it
+    # (item 112).
+    _label_guard "$udid" || exit 1
     printf 'name=%s\ngroup=%s\nby=%s\n' "$name" "$group" "$(_label_by)" |
       _ssh "mkdir -p '$RDIR/labels' && cat > '$RDIR/labels/$udid'" || exit 1
     echo "$udid: $name${group:+  (group: $group)}"
@@ -157,6 +160,7 @@ case "${1:-start}" in
     shift
     udid=${1:-}
     [ -n "$udid" ] || udid=$(_dev) || exit 1
+    _label_guard "$udid" || exit 1
     _ssh "rm -f '$RDIR/labels/$udid'" && echo "$udid: label cleared"
     ;;
 

@@ -5576,7 +5576,7 @@ printf 'name=com.example.app\ngroup=other\nby=cyan \xc2\xb7 d978fd3\n' > "$LG/la
 printf 'name=com.example.app\ngroup=mine\nby=blue \xc2\xb7 aaaaaaa\n' > "$LG/labels/MINE"
 cp "$LG/labels/PEER" "$LG/labels/OLD"; touch -d '2 days ago' "$LG/labels/OLD"
 out=$(lg PEER); rc=$?
-{ [ "$rc" = 1 ] && grep -q 'cyan · d978fd3' <<< "$out" && grep -q 'LABEL_GUARD=off' <<< "$out"; } \
+{ [ "$rc" = 1 ] && grep -q 'cyan · d978fd3' <<< "$out" && grep -q 'Do not take it' <<< "$out" && ! grep -q 'LABEL_GUARD' <<< "$out"; } \
   && ok "a peer's label from today refuses the launch and names the peer" \
   || no "a peer's label from today refuses the launch and names the peer" "rc=$rc: $out"
 out=$(lg MINE); rc=$?
@@ -5604,6 +5604,20 @@ out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/drivers.sh" up $LGU 2>&1); rc
   && ! grep -q 'starting on' <<< "$out"; } \
   && ok "drivers.sh up <udid> refuses a peer's device and starts no driver" \
   || no "drivers.sh up <udid> refuses a peer's device and starts no driver" "rc=$rc: $out"
+out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/wall.sh" label $LGU mine 2>&1); rc=$?
+{ [ "$rc" = 1 ] && grep -q 'labelled by another session today: cyan' <<< "$out" \
+  && grep -q 'by=cyan' "$LG/labels/$LGU"; } \
+  && ok "wall.sh label refuses to relabel a peer's device (item 112)" \
+  || no "wall.sh label refuses to relabel a peer's device (item 112)" "rc=$rc: $out"
+out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/wall.sh" unlabel $LGU 2>&1); rc=$?
+{ [ "$rc" = 1 ] && [ -s "$LG/labels/$LGU" ]; } \
+  && ok "wall.sh unlabel refuses to clear a peer's label (item 112)" \
+  || no "wall.sh unlabel refuses to clear a peer's label (item 112)" "rc=$rc: $out"
+LGM=99999999-2222-3333-4444-555555555555
+out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/wall.sh" label $LGM mine 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q 'by=blue' "$LG/labels/$LGM"; } \
+  && ok "wall.sh label still labels an unlabelled device (item 112)" \
+  || no "wall.sh label still labels an unlabelled device (item 112)" "rc=$rc: $out"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

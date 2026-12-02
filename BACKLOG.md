@@ -609,6 +609,13 @@ the device), and `drivers.sh up <udid>` before anything else. Still open: the
 `start.sh` call (the hot-reload skill's), the `PreToolUse` hook for a
 hand-launched `flutter run`, and phones, which carry no label (item 174).
 
+**2 Dec 2026.** `wall.sh label` and `wall.sh unlabel` call `_label_guard` on their target, so a session can
+no longer relabel or clear a device another session named today; three tests, which failed before. The
+refusal no longer tells the reader about `LABEL_GUARD=off`, and says to tell the user instead. Still open:
+`LABEL_GUARD=off` is an environment variable the session itself can set, so it moves to item 185's user-only
+switch; the `PreToolUse` hook for a hand-launched `flutter run` is covered by item 183's dispatcher; the
+`start.sh` call is the hot-reload skill's.
+
 ## 113. The ssh transport only reaches a Mac; a remote Linux box with an Android emulator cannot be driven — **OPEN**
 
 **What.** The Android runner works on the machine running the skill (items 94,
