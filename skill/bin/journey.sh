@@ -18,6 +18,7 @@
 #   journey.sh new <name> <start-pattern>   write drafts/<name>.journey (item 191)
 #   journey.sh draft <name>                 copy a promoted journey into drafts/ to repair it
 #   journey.sh status                       each journey's kind and last result
+#   journey.sh export <name>                write maestro/flows/<name>.yaml (item 100)
 #
 # A draft is a journey under drafts/ in the journey directory. A failed draft
 # does not lock the session (item 181's lock); a promoted journey's failure
@@ -143,8 +144,33 @@ _draft() {  # _draft <name>: copy a promoted journey into drafts/ for repair
   echo "copied to $JOURNEY_DIR/drafts/$n.journey; once it passes, the user promotes it with: bin/promote.sh $n --replace"
 }
 
+_export() {  # _export <name>: a promoted journey as a Maestro flow (BACKLOG item 100)
+  local n fc rc out
+  n=$(_name "${1:?usage: $0 export <name>}") || return 2
+  # Whether the app's frames need correcting is the framework module's answer
+  # (`frame-correction`, item 188); MD_FRAME_CORRECTION, as driver.sh exports
+  # it, stands in for asking. A call that fails says nothing, so the export
+  # refuses rather than guess.
+  fc=${MD_FRAME_CORRECTION:-}
+  if [ -z "$fc" ]; then
+    # shellcheck disable=SC1091
+    . "$(dirname "$0")/lib.sh" || return 1
+    _ssh "sh '$FRAMEWORK_SH' frame-correction '$REPO'" </dev/null; rc=$?
+    case "$rc" in
+      0) fc=1 ;;
+      1|2) fc=0 ;;
+      *) echo "journey: could not ask the ${RUNNER:-flutter} module whether frames need correcting (exit $rc); nothing was written." >&2
+         return 1 ;;
+    esac
+  fi
+  out="${FLOW_DIR:-$PROJECT_DIR/maestro/flows}/$n.yaml"
+  python3 "$(dirname "$0")/export-flow.py" "$JOURNEY_DIR" "$n" "${APP_ID:?APP_ID is not set}" \
+    --frame-correction "$fc" --out "$out"
+}
+
 case "${1:-}" in
   edit) shift; _edit "$@" ;;
+  export) shift; _export "$@" ;;
   new)  shift; _new "$@" ;;
   draft) shift; _draft "$@" ;;
   status) python3 "$(dirname "$0")/journeyrec.py" status "$JOURNEY_DIR" "${APP_ID:-}" ;;
@@ -152,7 +178,7 @@ case "${1:-}" in
   *) echo "usage: $0 edit <file> --replace-once <old> <new> [--dry]" >&2
      echo "       $0 edit <file> --replace-once --old-file <f> --new-file <f> [--dry]" >&2
      echo "       $0 show <file>" >&2
-     echo "       $0 new <name> <start-pattern> | draft <name> | status" >&2
+     echo "       $0 new <name> <start-pattern> | draft <name> | status | export <name>" >&2
      echo "  A replace that does not match exits non-zero and writes nothing —" >&2
      echo "  which is the whole reason this exists (BACKLOG item 83)." >&2
      exit 2 ;;

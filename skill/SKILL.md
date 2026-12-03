@@ -673,6 +673,7 @@ $SKILL/bin/journey.sh new 15-edit-basket '^Basket$'   # writes drafts/15-edit-ba
 $SKILL/bin/driver.sh script drafts/15-edit-basket.journey
 $SKILL/bin/journey.sh draft 03-add                     # copy a promoted journey to repair it
 $SKILL/bin/journey.sh status                           # kind and last result of every journey
+$SKILL/bin/journey.sh export 03-add                    # a promoted journey as maestro/flows/03-add.yaml
 ```
 
 A draft includes a promoted journey by its bare name (`include 00-login.journey`),
@@ -848,7 +849,8 @@ fix it yourself.
 | --- | --- |
 | `bin/init.sh` | detect candidates, write `.maestro-drive.conf`, lay out `maestro/` |
 | `bin/notes.sh` | create, locate, append to or archive the project's app notes |
-| `bin/journey.sh` | edit a journey with a replace that fails loudly when it does not match; `new`, `draft`, `status` |
+| `bin/journey.sh` | edit a journey with a replace that fails loudly when it does not match; `new`, `draft`, `status`, `export` |
+| `bin/export-flow.py` | a promoted journey as a Maestro flow, for `journey.sh export` (item 100) |
 | `bin/secrets.sh` | has a credential from the conf escaped into a committed file? |
 | `bin/update-notice.sh` | runs when this skill loads: once per session, says if Maestro or this toolkit has a newer release |
 | `bin/docs-check.sh` | is the bundled docs mirror still the installed version? |

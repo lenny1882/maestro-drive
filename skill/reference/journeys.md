@@ -316,11 +316,56 @@ finding — `expect-not` on the error string,
 on. The finding became executable prior work instead of a note. That is the write-back
 this section asks for.
 
+## Exporting a journey as a Maestro flow
+
+A journey that has to run outside this toolkit (CI, a device farm, Maestro
+Studio) is exported rather than rewritten:
+
+```sh
+$SKILL/bin/journey.sh export 03-add     # writes maestro/flows/03-add.yaml
+```
+
+Only a promoted journey exports, and only with the content it was promoted
+with; every journey it includes must be the same. Includes are inlined, and
+`include-if` becomes a `runFlow` with `when: visible`, so the flow stands alone.
+The first line, `# exported from 03-add.journey sha256 <hash>`, ties the flow to
+the journey it came from. Regenerate the flow after the journey changes; do not
+edit it.
+
+| journey | flow |
+| --- | --- |
+| `tapon P [n]` | `tapOn` with `index`, `retryTapIfNoChange: true` |
+| `tapon? P` | `tapOn` with `optional: true` |
+| `type P TEXT` | `tapOn` + `inputText` + `assertVisible` of TEXT (none for a `${VAR}`) |
+| `text TEXT` | `inputText` |
+| `tap X Y` | `tapOn: point` |
+| `key return` / `delete`, `button home` | `pressKey: Enter` / `Backspace` / `Home` |
+| `erase [n\|--all]`, `clear P` | `eraseText`; `tapOn` + `eraseText: 9999` |
+| `swipe X1 Y1 X2 Y2 [s]` | `swipe` with `start`, `end`, `duration` |
+| `scrollto P [dir]` | `scrollUntilVisible` |
+| `dismiss` | `hideKeyboard` |
+| `expect P [enabled\|disabled] [s]` | `assertVisible`, or `extendedWaitUntil: visible` with a timeout |
+| `expect-not P [s]` | `assertNotVisible`, or `extendedWaitUntil: notVisible` |
+| `settle` | `waitForAnimationToEnd` |
+| `launch`, `kill`, `clearstate` | `launchApp`, `stopApp`, `clearState` |
+| `log TEXT` | a `#` comment |
+
+A pattern is searched anywhere in the text; Maestro matches the whole text. So
+`^` and `$` are dropped, and an end without one becomes `.*`.
+
+It refuses, and writes nothing, for a line with no Maestro equivalent (`wait`,
+`expect-cmd`, any other key or button), naming the file and line; for a journey
+that is not promoted; and for an app whose frames need correcting (the
+framework module's `frame-correction` verb: Flutter below SDK 3.49). On such an
+app a flow taps the frames as Maestro reports them, which are wrong once a
+dropdown has closed, and only a journey corrects them.
+
 ## What this is not
 
 It is not a replacement for Maestro flows. Anything that needs to run in CI, or
 to produce a Maestro report, or to run on a device this toolkit has never
-touched, should be a `.yaml` flow under `flows/` and run through the MCP server.
+touched, should be a `.yaml` flow under `flows/` and run through the MCP server;
+`journey.sh export` writes one from a promoted journey.
 Journeys are for driving an app quickly and repeatably from here, in a session
 — and specifically for apps whose reported bounds Maestro's own selectors
 cannot be trusted with. They are not limited to one simulator: `DEV=<udid>`

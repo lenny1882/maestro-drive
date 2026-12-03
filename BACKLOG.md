@@ -120,15 +120,21 @@ report of it exists.
    answers yes below Flutter SDK 3.49, from the SDK `build.sh --sdk` finds for the repo (not the `version`
    verb, which is the app's own version), and every other framework exits 2. The same verb
    decides where item 188's `resolve.py` rules apply.
-4. An exported flow carries an assertion after each step that commits a value or taps, since a flow has no
-   readback and Maestro reports COMPLETED for a tap that landed on nothing.
+4. An exported flow checks what a flow cannot read back: each `tapOn` from a `tapon`, `type` or `clear`
+   carries `retryTapIfNoChange: true` (Maestro reports COMPLETED for a tap that landed on nothing), and each
+   `type` is followed by an `assertVisible` of the typed text, except a `${VAR}`, which a secure field never
+   shows. A tap gets no assertion of its own: what it should lead to is the journey's next `expect`.
 
 **To do.**
 - The framework verb (done with item 188, 3 Dec 2026: `frame-correction`).
-- The export, with tests: each journey verb with a Maestro equivalent converts (`tapon` → `tapOn`, `type` →
-  `tapOn` + `inputText` + an `assertVisible` of the typed text, `key return` → `pressKey: Enter`, `expect X n`
-  → `extendedWaitUntil`, `include-if` → `runFlow` with `when: visible`); a verb with none is refused, naming
-  the line; a journey for an app whose frames need correcting is refused.
+- The export (done 3 Dec 2026): `journey.sh export <name>` writes `maestro/flows/<name>.yaml` (`FLOW_DIR`
+  overrides) through `bin/export-flow.py`. Includes are inlined; `include-if` becomes `runFlow` with
+  `when: visible`. It refuses, writing nothing: an app whose frames need correcting (the framework's
+  `frame-correction` answer, asked over `_ssh`; an unanswered call refuses too); a journey, or one it
+  includes, not promoted with its current content; a line with no Maestro equivalent (`wait`,
+  `expect-cmd`, a key other than return, delete or home), naming the file and line. The flow's first line is
+  `# exported from <file> sha256 <hash>`, which item 192 reads. Tests: every mapped verb against an expected
+  flow, the header, and each refusal.
 - `flow.sh` runs an exported flow under the same build gate and lock as `script` (item 192).
 
 Open questions, not blocking the export:

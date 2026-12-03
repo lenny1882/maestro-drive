@@ -6083,5 +6083,120 @@ grep -qE '^flow-a\.journey +changed since promotion' <<< "$st" \
   && ok "status shows a promoted journey changed since promotion" \
   || no "status shows a promoted journey changed since promotion" "$st"
 
+
+echo
+echo "journey -> Maestro flow export (item 100)"
+XJ="$TMP/xj/maestro/journeys"; mkdir -p "$XJ"; XH="$TMP/xh"
+cat > "$XJ/00-login.journey" <<'J'
+# login
+expect "^Sign in$" 10
+J
+cat > "$XJ/05-basket.journey" <<'J'
+include 00-login.journey
+tapon "^Basket$"
+tapon? "^Dismiss$"
+type "^Search$" "LOC1"
+key return
+expect "^LOC1$"
+expect-not "Loading" 5
+type "^Passcode$" ${APP_PIN}
+scrollto "^Item 9$" up
+swipe 10 20 30 40 0.5
+dismiss
+log checking the total
+expect "^SUBMIT$" disabled
+include-if "^Cookie banner$" 00-login.journey
+launch
+J
+for f in 00-login 05-basket; do
+  HOME="$XH" python3 "$REPO/bin/journeyrec.py" promote "$XJ" "$XJ/$f.journey" test.app devA ''
+done
+EX="$REPO/bin/export-flow.py"
+out=$(HOME="$XH" python3 "$EX" "$XJ" 05-basket test.app --frame-correction 0 2>&1); rc=$?
+want='appId: test.app
+---
+- extendedWaitUntil:
+    visible:
+      text: "Sign in"
+    timeout: 10000
+- tapOn:
+    text: "Basket"
+    retryTapIfNoChange: true
+- tapOn:
+    text: "Dismiss"
+    optional: true
+- tapOn:
+    text: "Search"
+    retryTapIfNoChange: true
+- inputText: "LOC1"
+- assertVisible:
+    text: "LOC1"
+- pressKey: Enter
+- assertVisible:
+    text: "LOC1"
+- extendedWaitUntil:
+    notVisible:
+      text: ".*Loading.*"
+    timeout: 5000
+- tapOn:
+    text: "Passcode"
+    retryTapIfNoChange: true
+- inputText: "${APP_PIN}"
+- scrollUntilVisible:
+    element:
+      text: "Item 9"
+    direction: UP
+- swipe:
+    start: "10,20"
+    end: "30,40"
+    duration: 500
+- hideKeyboard
+# checking the total
+- assertVisible:
+    text: "SUBMIT"
+    enabled: false
+- runFlow:
+    when:
+      visible:
+        text: "Cookie banner"
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: "Sign in"
+          timeout: 10000
+- launchApp'
+body=$(printf '%s\n' "$out" | grep -v -e '^# exported from' -e '^# by maestro-drive')
+[ "$rc" = 0 ] && [ "$body" = "$want" ] && ok "export converts every mapped verb and inlines includes" \
+  || no "export converts every mapped verb and inlines includes" "rc=$rc: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$body") | head -20)"
+h=$(sha256sum "$XJ/05-basket.journey" | cut -d' ' -f1)
+grep -qx "# exported from 05-basket.journey sha256 $h" <<< "$out" \
+  && ok "the flow names its journey and the journey's hash" || no "the flow names its journey and the journey's hash" "$(head -3 <<< "$out")"
+out=$(HOME="$XH" python3 "$EX" "$XJ" 05-basket test.app --frame-correction 1 2>&1); rc=$?
+[ "$rc" != 0 ] && grep -qi 'frame' <<< "$out" && ok "export refuses an app whose frames need correcting" \
+  || no "export refuses an app whose frames need correcting" "rc=$rc: $out"
+printf 'expect "^A$"\nwait 2\n' > "$XJ/06-wait.journey"
+HOME="$XH" python3 "$REPO/bin/journeyrec.py" promote "$XJ" "$XJ/06-wait.journey" test.app devA ''
+out=$(HOME="$XH" python3 "$EX" "$XJ" 06-wait test.app --frame-correction 0 2>&1); rc=$?
+[ "$rc" != 0 ] && grep -q '06-wait.journey:2' <<< "$out" && ok "export refuses a verb with no equivalent, naming the line" \
+  || no "export refuses a verb with no equivalent, naming the line" "rc=$rc: $out"
+printf 'expect "^B$"\n' > "$XJ/07-unpromoted.journey"
+out=$(HOME="$XH" python3 "$EX" "$XJ" 07-unpromoted test.app --frame-correction 0 2>&1); rc=$?
+[ "$rc" != 0 ] && grep -q 'not promoted' <<< "$out" && ok "export refuses a journey that is not promoted" \
+  || no "export refuses a journey that is not promoted" "rc=$rc: $out"
+printf 'log edited\n' >> "$XJ/00-login.journey"
+out=$(HOME="$XH" python3 "$EX" "$XJ" 05-basket test.app --frame-correction 0 2>&1); rc=$?
+[ "$rc" != 0 ] && grep -q '00-login.journey' <<< "$out" && ok "export refuses when an included journey changed since promotion" \
+  || no "export refuses when an included journey changed since promotion" "rc=$rc: $out"
+XF="$TMP/xflows"
+out=$(HOME="$XH" JOURNEY_DIR="$XJ" FLOW_DIR="$XF" APP_ID=test.app MD_FRAME_CORRECTION=0 \
+      bash "$REPO/bin/journey.sh" export 06-wait 2>&1); rc=$?
+[ "$rc" != 0 ] && [ ! -e "$XF/06-wait.yaml" ] && ok "journey.sh export writes nothing when the export refuses" \
+  || no "journey.sh export writes nothing when the export refuses" "rc=$rc: $out"
+printf 'expect "^C$"\ntapon "^Go$"\n' > "$XJ/08-go.journey"
+HOME="$XH" python3 "$REPO/bin/journeyrec.py" promote "$XJ" "$XJ/08-go.journey" test.app devA ''
+out=$(HOME="$XH" JOURNEY_DIR="$XJ" FLOW_DIR="$XF" APP_ID=test.app MD_FRAME_CORRECTION=0 \
+      bash "$REPO/bin/journey.sh" export 08-go 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -q '^appId: test.app$' "$XF/08-go.yaml" 2>/dev/null && grep -q 'text: "Go"' "$XF/08-go.yaml" \
+  && ok "journey.sh export writes maestro/flows/<name>.yaml" || no "journey.sh export writes maestro/flows/<name>.yaml" "rc=$rc: $out"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
