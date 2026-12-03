@@ -683,7 +683,14 @@ $SKILL/bin/driver.sh script drafts/15-edit-basket.journey
 $SKILL/bin/journey.sh draft 03-add                     # copy a promoted journey to repair it
 $SKILL/bin/journey.sh status                           # kind and last result of every journey
 $SKILL/bin/journey.sh export 03-add                    # a promoted journey as maestro/flows/03-add.yaml
+$SKILL/bin/journey.sh sweep                            # every chain in sweep.chains, once
 ```
+
+After a new build is confirmed, run `journey.sh sweep` yourself; the user runs
+nothing. It runs each chain in `maestro/journeys/sweep.chains` from a relaunch,
+one `driver.sh script` per journey, so `journey.sh status` then says which
+journeys work on that build. Its failures are reported, not locked on; report
+them to the user. Never set `MD_SWEEP` yourself: the hook refuses it.
 
 A draft includes a promoted journey by its bare name (`include 00-login.journey`),
 so it reaches its start screen the way the rest do and needs no change when
@@ -858,7 +865,7 @@ fix it yourself.
 | --- | --- |
 | `bin/init.sh` | detect candidates, write `.maestro-drive.conf`, lay out `maestro/` |
 | `bin/notes.sh` | create, locate, append to or archive the project's app notes |
-| `bin/journey.sh` | edit a journey with a replace that fails loudly when it does not match; `new`, `draft`, `status`, `export` |
+| `bin/journey.sh` | edit a journey with a replace that fails loudly when it does not match; `new`, `draft`, `status`, `export`, `sweep` |
 | `bin/export-flow.py` | a promoted journey as a Maestro flow, for `journey.sh export` (item 100) |
 | `bin/secrets.sh` | has a credential from the conf escaped into a committed file? |
 | `bin/update-notice.sh` | runs when this skill loads: once per session, says if Maestro or this toolkit has a newer release |

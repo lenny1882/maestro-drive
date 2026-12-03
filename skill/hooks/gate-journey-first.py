@@ -27,6 +27,7 @@ Refused, every time, with no override (BACKLOG items 180 and 184):
    first line is not `# exported from <name>.journey sha256 <hash>`. flow.sh
    checks the rest in a session: that the flow is exactly what exporting its
    promoted journey gives today, and the build gate.
+8. `MD_SWEEP` anywhere: only `journey.sh sweep` sets it (item 195).
 
 Not read: `.journey` files (a raw tap on a node the tree cannot reach belongs in
 one), this toolkit's own files, and `journey.sh edit`.
@@ -204,7 +205,10 @@ def verdict_on_flow(text, cwd, where):
 
 
 def verdict_on_text(text, where):
-    """Rules 3 and 5, and the build gate's environment."""
+    """Rules 3, 5 and 8, and the build gate's environment."""
+    if re.search(r"\bMD_SWEEP\b", text):
+        return ("%s sets MD_SWEEP, which only journey.sh sweep sets: under it a journey's "
+                "failure does not lock the session" % where)
     if "driver.sh" in text and ENV_GAME.search(text):
         return ("%s changes HOME or the session id, or clears the environment, around "
                 "driver.sh; the build the user confirmed is read from them" % where)

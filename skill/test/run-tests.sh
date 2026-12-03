@@ -6320,5 +6320,77 @@ HOME="$TMP/cbhome" python3 "$REPO/bin/journeyrec.py" record "$SJ" "$SJ/a.journey
 out=$(HOME="$TMP/cbhome" python3 "$REPO/bin/journeyrec.py" status "$SJ" test.app 2>&1)
 grep -q '3.0.10-uat (44)' <<< "$out" && ok "journey.sh status names the build of each result" \
   || no "journey.sh status names the build of each result" "$out"
+
+echo
+echo "journey.sh sweep (item 195)"
+SW="$TMP/sweep"; mkdir -p "$SW/bin" "$SW/proj/maestro/journeys"
+cp "$REPO/bin/journey.sh" "$REPO/bin/config.sh" "$REPO/bin/journeyrec.py" "$REPO/bin/sweepfile.py" "$SW/bin/"
+printf ': "${MAC_HOST:=h}"\n: "${MAC_FQDN:=h.local}"\n: "${APP_ID:=test.app}"\n' > "$SW/proj/.maestro-drive.conf"
+cat > "$SW/bin/driver.sh" <<'DRV'
+#!/bin/bash
+# A device: kill/launch work, the start screen is there unless NO_START names it,
+# and the journey named in FAIL_J fails.
+case "$1" in
+  kill|launch) exit 0 ;;
+  expect) case " ${NO_START:-} " in *" $2 "*) exit 1 ;; esac; exit 0 ;;
+  script) echo "$2|${TAB:-}|${STORE:-}|${MD_SWEEP:-}" >> "$SWLOG"
+          [ "$2" = "${FAIL_J:-}.journey" ] && { echo "journey: FAILED at $2:1 — x" >&2; exit 1; }
+          echo "ok"; exit 0 ;;
+esac
+exit 0
+DRV
+for j in a b c d e; do printf 'expect "^X$"\n' > "$SW/proj/maestro/journeys/$j.journey"; done
+cat > "$SW/proj/maestro/journeys/sweep.chains" <<'CH'
+# two chains
+set STORE=1927 - London
+chain one
+  start ^Select Store$ 20
+  run a
+  run b TAB='MY REQUEST.*Tab'
+  run c
+chain two
+  start SETTINGS.*Tab
+  run d
+  run e
+CH
+sw(){ ( cd "$SW/proj" && SWLOG="$SW/log" HOME="$SW/home" JOURNEY_DIR="$SW/proj/maestro/journeys" APP_ID=test.app \
+        bash "$SW/bin/journey.sh" sweep "$@" 2>&1 ); }
+: > "$SW/log"; out=$(sw); rc=$?
+want='a.journey||1927 - London|1
+b.journey|MY REQUEST.*Tab|1927 - London|1
+c.journey||1927 - London|1
+d.journey||1927 - London|1
+e.journey||1927 - London|1'
+[ "$(cat "$SW/log")" = "$want" ] && ok "sweep runs each hop as its own script call, with its values, under MD_SWEEP" \
+  || no "sweep runs each hop as its own script call, with its values, under MD_SWEEP" "$(cat "$SW/log") / $out"
+grep -q '^sweep: 5 passed, 0 failed, 0 not run$' <<< "$out" && [ "$rc" = 0 ] && ok "sweep sums up" || no "sweep sums up" "rc=$rc: $out"
+: > "$SW/log"; out=$(FAIL_J=b sw); rc=$?
+[ "$(cut -d'|' -f1 "$SW/log" | tr '\n' ' ')" = "a.journey b.journey d.journey e.journey " ] \
+  && grep -q 'not run after b.journey failed: c' <<< "$out" && grep -q '^sweep: 3 passed, 1 failed, 1 not run$' <<< "$out" && [ "$rc" = 1 ] \
+  && ok "a failure stops its chain and the next chain still runs" || no "a failure stops its chain and the next chain still runs" "rc=$rc: $(cat "$SW/log") / $out"
+: > "$SW/log"; out=$(NO_START='SETTINGS.*Tab' sw)
+[ "$(cut -d'|' -f1 "$SW/log" | tr '\n' ' ')" = "a.journey b.journey c.journey " ] && grep -q "chain two: not run, the start screen SETTINGS.\*Tab is not showing" <<< "$out" \
+  && ok "a chain whose start screen is absent is not run" || no "a chain whose start screen is absent is not run" "$(cat "$SW/log") / $out"
+: > "$SW/log"; out=$(STORE=5111 sw)
+grep -q '^a.journey||5111|1$' "$SW/log" && ok "the environment wins over a set line" || no "the environment wins over a set line" "$(cat "$SW/log")"
+printf 'chain x\n  bogus a\n' > "$SW/proj/bad.chains"
+: > "$SW/log"; out=$(sw "$SW/proj/bad.chains"); rc=$?
+[ "$rc" = 2 ] && [ ! -s "$SW/log" ] && grep -q 'bad.chains:2' <<< "$out" && ok "an unknown line refuses before anything runs" \
+  || no "an unknown line refuses before anything runs" "rc=$rc: $out"
+# driver.sh under a sweep leaves no lock marker; the hook refuses MD_SWEEP from a session
+mkdir -p "$TMP/swfail"
+( cd "$TMP" && unset CLAUDE_CODE_SESSION_ID && PATH="$TMP/stub:$PATH" TMPDIR="$TMP/swfail" MD_SWEEP=1 \
+  FIXTURE="$FIX/iphone-portrait-keyboard-up.json" bash "$DBIN/driver.sh" script --steps 'expect "^NoSuchThing$"' >/dev/null 2>&1 )
+mkdir -p "$TMP/swfail2"
+( cd "$TMP" && unset CLAUDE_CODE_SESSION_ID && PATH="$TMP/stub:$PATH" TMPDIR="$TMP/swfail2" \
+  FIXTURE="$FIX/iphone-portrait-keyboard-up.json" bash "$DBIN/driver.sh" script --steps 'expect "^NoSuchThing$"' >/dev/null 2>&1 )
+[ -n "$(ls "$TMP/swfail2/maestro-drive-failed" 2>/dev/null)" ] && ok "the same failure outside a sweep leaves the lock marker" \
+  || no "the same failure outside a sweep leaves the lock marker" "no marker, so the sweep test below proves nothing"
+[ -z "$(ls "$TMP/swfail/maestro-drive-failed" 2>/dev/null)" ] && ok "a failure under the sweep leaves no lock marker" \
+  || no "a failure under the sweep leaves no lock marker" "$(ls "$TMP/swfail/maestro-drive-failed")"
+[ "$(hk s-195 'MD_SWEEP=1 bin/driver.sh script a.journey')" = 2 ] && ok "hook refuses MD_SWEEP on a command" || no "hook refuses MD_SWEEP on a command" "passed"
+printf 'export MD_SWEEP=1\nbin/driver.sh script a.journey\n' > "$HKPROJ/sw.sh"
+[ "$(hk s-195 "bash $HKPROJ/sw.sh")" = 2 ] && ok "hook refuses MD_SWEEP in a script" || no "hook refuses MD_SWEEP in a script" "passed"
+[ "$(hk s-195 'bin/journey.sh sweep')" = 0 ] && ok "hook allows journey.sh sweep" || no "hook allows journey.sh sweep" "refused"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

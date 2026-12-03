@@ -4603,3 +4603,31 @@ words.
 - Tests, failing before: the project location and its `.gitignore`, the build line on a pass, an old
   confirmation still read, the refusal naming `--said`, `--said` required in a session and recorded verbatim
   with the session, the terminal route unchanged, and status naming the build.
+
+## 195. Refreshing the journey record after a new build has no command — **DONE, 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2).**
+
+**What.** Every new build leaves each journey's last result on the previous one, so `journey.sh status` goes
+stale until the journeys run again. Most journeys are one hop, run in chains with values from a known start
+screen (item 193), so refreshing them is a dozen `driver.sh script` calls with the right values in the right
+order, from the right screen, every time.
+
+**Why.** A sweep is routine work after every build. It is the session's to run, as a toolkit command; the user
+runs nothing.
+
+**Done, 3 Dec 2026.**
+- `journey.sh sweep [file]`, default `maestro/journeys/sweep.chains`; `bin/sweepfile.py` checks and splits the
+  file first, refusing (exit 2, naming file and line) before anything runs. `set` and `start` take the rest of
+  the line (`start` may end in seconds); `run` takes shell words.
+- Each chain kills and launches the app and waits for its start screen, then one `driver.sh script` per hop
+  under `MD_SWEEP=1`; a failure ends the chain, the rest are listed as not run, the next chain runs. Ends with
+  `sweep: N passed, M failed, K not run` and `journey.sh status`; exit 1 when any failed.
+- `driver.sh` leaves no lock marker under `MD_SWEEP`; `hooks/gate-journey-first.py` rule 8 refuses `MD_SWEEP`
+  in any command or script.
+- SKILL.md: the session runs the sweep after a build is confirmed and reports its failures.
+  `reference/journeys.md`: the file format, with an example.
+- Tests, failing before: hops run one call each with their values under `MD_SWEEP`, the summary, a failure
+  ending only its chain, an absent start screen, the environment over `set`, an unknown line refused before
+  anything runs, no lock marker under the sweep (with a control run showing the marker without it), and the
+  hook refusing `MD_SWEEP` on a command and in a script while allowing `journey.sh sweep`.

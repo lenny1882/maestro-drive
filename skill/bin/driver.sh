@@ -1183,8 +1183,11 @@ _journey() {  # _journey <file> <depth>
       echo "journey: FAILED at $file:$n — $line" >&2
       # The journey lock (item 181) reads this as well as the output, so a
       # failure piped through tail or grep still locks the session.
+      # Not under journey.sh sweep (item 195), which reports its failures
+      # rather than locking on them; the hook refuses MD_SWEEP anywhere else.
       _fd="${TMPDIR:-/tmp}/maestro-drive-failed"
-      mkdir -p "$_fd" 2>/dev/null && printf 'journey: FAILED at %s:%s — %s\n' "$file" "$n" "$line" \
+      [ -z "${MD_SWEEP:-}" ] && mkdir -p "$_fd" 2>/dev/null \
+        && printf 'journey: FAILED at %s:%s — %s\n' "$file" "$n" "$line" \
         > "$_fd/${CLAUDE_CODE_SESSION_ID:-nosession}.$$.$n" 2>/dev/null
       _fitness "$file" fail
       echo "--- screen at the point of failure ---" >&2

@@ -19,6 +19,7 @@
 #   journey.sh draft <name>                 copy a promoted journey into drafts/ to repair it
 #   journey.sh status                       each journey's kind and last result
 #   journey.sh export <name>                write maestro/flows/<name>.yaml (item 100)
+#   journey.sh sweep [file]                 run the chains in maestro/journeys/sweep.chains (item 195)
 #
 # A draft is a journey under drafts/ in the journey directory. A failed draft
 # does not lock the session (item 181's lock); a promoted journey's failure
@@ -168,8 +169,67 @@ _export() {  # _export <name>: a promoted journey as a Maestro flow (BACKLOG ite
     --frame-correction "$fc" --out "$out"
 }
 
+# The sweep (BACKLOG item 195): after a new build, run every chain once so each
+# journey's result is on that build. The session runs it. A chains file:
+#
+#   set STORE=1927 - Hugoboss London Store     a default; the environment wins
+#   chain signed-in                            a new chain
+#     start SETTINGS.*Tab 30                   relaunch, then wait for this screen
+#     run 12-nav-tab TAB='MY REQUEST.*Tab'     one hop, with its own values
+#     run 14-basket-empty
+#
+# Each hop is its own `driver.sh script` call, so each journey gets its own
+# result in the record. A failure ends its chain (the rest are reported not run)
+# and the next chain still runs, from its own relaunch. Under the sweep
+# driver.sh leaves no lock marker: a sweep replays journeys and nothing else, so
+# its failures are reported, not locked on. The journeys-first hook refuses
+# MD_SWEEP anywhere else.
+_sweep() {  # _sweep [file]
+  local f=${1:-$JOURNEY_DIR/sweep.chains} D parsed
+  D="$(dirname "$0")/driver.sh"
+  [ -r "$f" ] || { echo "journey: no sweep file $f" >&2; return 2; }
+  parsed=$(python3 "$(dirname "$0")/sweepfile.py" "$f") || return 2
+
+  local preset passed=0 failed=0 notrun=0 chain="" dead="" pending="" line k v j
+  local -a a
+  preset=" $(compgen -e | tr '\n' ' ') "
+  _sweep_close() {
+    if [ -n "$pending" ]; then
+      echo "  not run after $dead: ${pending# }"
+      notrun=$((notrun + $(wc -w <<< "$pending")))
+    fi
+    pending=""; dead=""
+  }
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    IFS=$'\x1f' read -r -a a <<< "$line"
+    case "${a[0]}" in
+      set)   k=${a[1]%%=*}; v=${a[1]#*=}
+             case "$preset" in *" $k "*) ;; *) export "$k=$v" ;; esac ;;
+      chain) _sweep_close; chain=${a[1]}; echo "== chain $chain" ;;
+      start) bash "$D" kill >/dev/null 2>&1; bash "$D" launch >/dev/null 2>&1
+             if ! bash "$D" expect "${a[1]}" "${a[2]:-30}" >/dev/null 2>&1; then
+               echo "chain $chain: not run, the start screen ${a[1]} is not showing"
+               dead="the start screen was missing"
+             fi ;;
+      run)   j=${a[1]%.journey}
+             if [ -n "$dead" ]; then pending="$pending $j"; continue; fi
+             if env MD_SWEEP=1 "${a[@]:2}" bash "$D" script "$j.journey" </dev/null; then
+               echo "  ok      $j"; passed=$((passed + 1))
+             else
+               echo "  FAILED  $j"; failed=$((failed + 1)); dead="$j.journey failed"
+             fi ;;
+    esac
+  done <<< "$parsed"
+  _sweep_close
+  echo "sweep: $passed passed, $failed failed, $notrun not run"
+  python3 "$(dirname "$0")/journeyrec.py" status "$JOURNEY_DIR" "${APP_ID:-}"
+  [ "$failed" -eq 0 ]
+}
+
 case "${1:-}" in
   edit) shift; _edit "$@" ;;
+  sweep) shift; _sweep "$@" ;;
   export) shift; _export "$@" ;;
   new)  shift; _new "$@" ;;
   draft) shift; _draft "$@" ;;
@@ -178,7 +238,7 @@ case "${1:-}" in
   *) echo "usage: $0 edit <file> --replace-once <old> <new> [--dry]" >&2
      echo "       $0 edit <file> --replace-once --old-file <f> --new-file <f> [--dry]" >&2
      echo "       $0 show <file>" >&2
-     echo "       $0 new <name> <start-pattern> | draft <name> | status | export <name>" >&2
+     echo "       $0 new <name> <start-pattern> | draft <name> | status | export <name> | sweep [file]" >&2
      echo "  A replace that does not match exits non-zero and writes nothing —" >&2
      echo "  which is the whole reason this exists (BACKLOG item 83)." >&2
      exit 2 ;;

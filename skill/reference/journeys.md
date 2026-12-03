@@ -316,6 +316,43 @@ finding — `expect-not` on the error string,
 on. The finding became executable prior work instead of a note. That is the write-back
 this section asks for.
 
+## Sweeping after a new build
+
+Each journey's result belongs to the build it ran on, so a new build leaves
+`journey.sh status` saying "passed on an older build only" until the journeys
+run again. `journey.sh sweep` runs them all, from the project's
+`maestro/journeys/sweep.chains`:
+
+```
+# values for every journey; the environment wins over these
+set STORE=1927 - Hugoboss London Store
+set USER=John Smith
+
+chain signed-out
+  start ^Select Store$ 20
+  run 26-nav-hidden-check
+  run 00-login-keypad
+  run 01-device-setup LOCATION='Stockroom 1' MODE=REQUESTER
+
+chain signed-in
+  start SETTINGS.*Tab 30
+  run 12-nav-tab TAB='MY REQUEST.*Tab' LANDING='My Request'
+  run 14-basket-empty
+```
+
+`set` and `start` take the rest of the line; `start` may end with the seconds
+to wait (30 by default). `run` values are shell words, so quote one with spaces.
+Each chain kills and relaunches the app and waits for its start screen; a chain
+whose screen does not show is not run. Each `run` is its own `driver.sh script`
+call, so each journey gets its own result. A failure ends its chain, the rest of
+the chain is reported not run, and the next chain still runs. A line that is not
+one of the four refuses the sweep before anything runs.
+
+The sweep is the session's to run, after the build is confirmed. Its failures do
+not lock the session: it replays journeys and nothing else, so it cannot be used
+to drive by hand round a failure. It ends with `sweep: N passed, M failed, K not
+run` and the status list.
+
 ## Exporting a journey as a Maestro flow
 
 A journey that has to run outside this toolkit (CI, a device farm, Maestro
