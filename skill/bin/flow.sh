@@ -72,8 +72,31 @@ else
 $(cat)"
 fi
 
+# In a Claude session a flow runs under the journey rules (BACKLOG item 192):
+# only a flow `journey.sh export` wrote from a promoted journey, unchanged, for
+# an app whose frames need no correcting, on the build the user confirmed. The
+# framework is asked here, not read from the environment, so a session cannot
+# answer for it. Outside a session (the user's terminal) any flow runs.
+JFILE=""
+if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  [ -n "$FILE" ] || { echo "flow: in a session flow.sh runs only an exported flow (-f maestro/flows/<name>.yaml, from journey.sh export). To explore a screen, write a draft journey: journey.sh new <name> '<start pattern>'." >&2; exit 2; }
+  _ssh "sh '$FRAMEWORK_SH' frame-correction '$REPO'" </dev/null >/dev/null 2>&1; _fc_rc=$?
+  case "$_fc_rc" in
+    0) _fc=1 ;;
+    1|2) _fc=0 ;;
+    *) echo "flow: could not ask the ${RUNNER:-flutter} module whether frames need correcting (exit $_fc_rc)." >&2; exit 1 ;;
+  esac
+  JFILE=$(python3 "$(dirname "$0")/export-flow.py" verify "$FILE" "$JOURNEY_DIR" "$APP_ID" --frame-correction "$_fc") || exit 1
+fi
+
 d=$(_dev) || exit 1
 _no_phone "$d" || exit 2
+
+# The build gate (item 182), as driver.sh runs it before a journey.
+if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  _ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" </dev/null 2>/dev/null \
+    | python3 "$(dirname "$0")/buildgate.py" check "$APP_ID" "$d" || exit 6
+fi
 
 POST=""
 [ "$QUIET" -eq 0 ] && POST="
@@ -106,6 +129,15 @@ exit \$_rc"
 # which is the bug the remote `exit $_rc` above was meant to fix and did not.
 # Measured: a flow asserting text that is on no screen returned 0.
 rc=$?
+
+# A failed exported flow is its journey failing: the same line and marker as
+# driver.sh, so item 181's hook locks the session on it.
+if [ "$rc" -ne 0 ] && [ -n "$JFILE" ]; then
+  echo "journey: FAILED at $JFILE:0 — exported flow $FILE failed" >&2
+  _fd="${TMPDIR:-/tmp}/maestro-drive-failed"
+  mkdir -p "$_fd" 2>/dev/null && printf 'journey: FAILED at %s:0 — exported flow %s failed\n' "$JFILE" "$FILE" \
+    > "$_fd/${CLAUDE_CODE_SESSION_ID:-nosession}.$$.flow" 2>/dev/null
+fi
 
 if [ -n "$SHOT" ]; then
   # Already a second connection before this change — a raw ssh of its own — so

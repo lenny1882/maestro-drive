@@ -112,9 +112,15 @@ reach it:
   resolves elements by label itself, runs whole journey files in one call, and
   drives **several devices at once**. **This is the default and it needs
   nothing else running.**
-- **The `maestro-mac` MCP server** (`run`, `take_screenshot`, `cheat_sheet`,
-  `open_maestro_viewer`) for anything that has to be a real Maestro flow — CI, a
-  report, a Maestro-generated artifact.
+- **The `maestro-mac` MCP server** for reading: `inspect_screen`,
+  `take_screenshot`, `cheat_sheet`. Its acting tools (`run`, `run_on_cloud`,
+  `open_maestro_viewer`) are refused by the skill's hook in every session (item
+  192). A run that has to be a real Maestro flow — CI, a report, a
+  Maestro-generated artifact — is a promoted journey exported with
+  `journey.sh export <name>` and run with `flow.sh -f maestro/flows/<name>.yaml`.
+  In a session `flow.sh` runs only such a flow, unchanged, on the build the user
+  confirmed, and its failure locks the session as the journey's would; `maestro
+  test` anywhere else is refused.
 
 **The MCP server can only ever address one device, and it does not say so.**
 `MaestroSessionManager` and `McpMaestroSessionManager` both compile the driver
@@ -877,5 +883,5 @@ fix it yourself.
 | `bin/runner.sh` | which framework and platform modules are in use — `which`, `detect` |
 | `bin/net.sh` | what the app requested and what came back |
 | `bin/mac.sh` | run anything on the Mac with Java and Maestro on PATH |
-| `bin/flow.sh`, `bin/hier.sh`, `bin/shot.sh` | Maestro CLI paths, for a real flow or a Maestro artifact |
+| `bin/flow.sh`, `bin/hier.sh`, `bin/shot.sh` | Maestro CLI paths, for a real flow or a Maestro artifact; in a session `flow.sh` runs only an exported flow (item 192) |
 | `bin/bench.sh` | re-derive the timing numbers after a Maestro upgrade |

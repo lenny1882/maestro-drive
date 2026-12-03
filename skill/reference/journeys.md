@@ -360,6 +360,12 @@ framework module's `frame-correction` verb: Flutter below SDK 3.49). On such an
 app a flow taps the frames as Maestro reports them, which are wrong once a
 dropdown has closed, and only a journey corrects them.
 
+Run it with `flow.sh -f maestro/flows/03-add.yaml`. In a Claude session that is
+the only flow `flow.sh` runs: it exports the journey again and refuses the flow
+unless the two are identical, asks the framework module about frame correction
+itself, runs the build gate, and on a failure prints the journey failure the lock
+reads, so a failed flow locks the session as its journey would (item 192).
+
 ## What this is not
 
 It is not a replacement for Maestro flows. Anything that needs to run in CI, or

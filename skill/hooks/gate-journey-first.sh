@@ -23,7 +23,9 @@
 #   - any of those inside a script file the command runs, from a temp directory
 #     or the project;
 #   - curl, wget, nc or an HTTP library aimed at the driver port (22087) or a
-#     relay port (9101-9199).
+#     relay port (9101-9199);
+#   - `maestro test`, `record`, `studio` or `cloud` outside flow.sh, and flow.sh
+#     on stdin or on a flow journey.sh export did not write (item 192).
 # Never refused: reading the screen (tree, nodes, find, point, rows, shot,
 # hierarchy, expect, app), journeys in the project, and journey.sh edit.
 #
@@ -34,7 +36,7 @@
 input=$(cat)
 
 # Out of scope without parsing anything: no driver.sh, no driver or relay port.
-printf '%s' "$input" | grep -Eq 'driver\.sh|:22087|[^0-9]22087[^0-9]|:91[0-9][0-9]([^0-9]|$)|\.(sh|bash|py)' || exit 0
+printf '%s' "$input" | grep -Eq 'driver\.sh|:22087|[^0-9]22087[^0-9]|:91[0-9][0-9]([^0-9]|$)|\.(sh|bash|py)|maestro' || exit 0
 
 PY=$(command -v python3)
 if [ -z "$PY" ]; then

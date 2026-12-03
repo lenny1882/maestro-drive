@@ -29,7 +29,6 @@
 - **166.** `scrollto` reported not found while the matching chips were on screen.
 - **183.** Any session can run any shell command on the Mac.
 - **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
-- **192.** Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools.
 - **193.** No journey has a result on today's builds: the fitness record starts empty.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
@@ -41,7 +40,7 @@ in). In order of work:
    apps whose frames need correcting (Flutter below 3.49). **188** (done) gave it the framework verb. **191** (draft
    journeys, done) lets a session explore a screen no journey covers without each failure locking it;
    **193** runs every existing journey once to fill its record.
-   **192** puts `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
+   **192** (done) put `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
 4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done; its tool list
@@ -135,7 +134,7 @@ report of it exists.
   `expect-cmd`, a key other than return, delete or home), naming the file and line. The flow's first line is
   `# exported from <file> sha256 <hash>`, which item 192 reads. Tests: every mapped verb against an expected
   flow, the header, and each refusal.
-- `flow.sh` runs an exported flow under the same build gate and lock as `script` (item 192).
+- `flow.sh` runs an exported flow under the same build gate and lock as `script` (done with item 192).
 
 Open questions, not blocking the export:
 
@@ -952,21 +951,6 @@ to drive it until the user confirms.
 build, by a command of theirs that writes under `~/.local/state/maestro-drive/`. Where `BUILD_MARKER` is
 set, `confirm-build.sh` records the marker's commit and the gate checks it. Tests: build refused with no
 confirmation and with one for another commit; gate refuses a marker commit that differs.
-
-## 192. Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools — **OPEN, raised 3 Dec 2026**
-
-**Part of the enforcement work (index, step 2).**
-
-**What.** `hooks/gate-journey-first.py` refuses `driver.sh` action verbs, `script --steps`, journeys outside
-the project and calls at the driver ports. It does not look at `flow.sh`, `maestro test`, or the maestro-mac
-MCP tools that act (`run` and the tap and input tools). A session refused a `driver.sh tapon` can act on the
-same simulator through any of them; only item 181's lock stops them, and only after a journey has failed.
-
-**Why.** Item 180's refusal binds only the route it names.
-
-**To do.** The hook refuses `maestro test` outside `flow.sh`, `flow.sh` on a flow that was not exported from a
-promoted journey (item 100's export, item 191's promotion), and the acting maestro-mac MCP tools; `flow.sh`
-runs item 182's build gate. Tests: each route refused, and an exported flow of a promoted journey accepted.
 
 ## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
 

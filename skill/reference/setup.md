@@ -219,7 +219,10 @@ refuses **every time** any action verb on `driver.sh`'s command line, `script
 --steps`, a journey from a temp directory or another project, literal
 coordinates anywhere in the command, the same inside a script file the command
 runs, and any call straight at the driver port (22087) or a relay port
-(9101–9199). Reading the screen is never refused. It names the journeys to run
+(9101–9199). It refuses `maestro test`, `record`, `studio` and `cloud` wherever
+the command runs them (over ssh too), and `flow.sh` on a flow from stdin or on a
+file `journey.sh export` did not write (item 192); `flow.sh` itself checks the
+rest in a session. Reading the screen is never refused. It names the journeys to run
 instead. Hand-walking a covered screen is the most
 repeated waste in this workflow. There is no override (item 184): a raw tap on a
 node the tree cannot reach belongs in a journey file, which the hook does not
@@ -296,9 +299,10 @@ When it writes the lock, the `post` half also stops the bridge helper this
 session started, if one is running: the helper runs shell outside the sandbox
 and could otherwise delete the lock.
 
-It also refuses, while locked, the `maestro-mac` MCP tools that act (`run`,
-`run_on_cloud`, `open_maestro_viewer`), starting the bridge helper, and any Bash
-call that names the bridge's directory.
+It refuses the `maestro-mac` MCP tools that act (`run`, `run_on_cloud`,
+`open_maestro_viewer`) in every session, locked or not (item 192), and, while
+locked, starting the bridge helper and any Bash call that names the bridge's
+directory.
 
 `install.sh` registers both halves; `pre` on the matcher
 `Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|mcp__maestro-mac__.*|mcp__maestro-bridge__.*`,

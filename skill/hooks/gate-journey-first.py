@@ -19,6 +19,14 @@ Refused, every time, with no override (BACKLOG items 180 and 184):
    a temp directory or the project.
 5. A command that names the driver port (22087) or a relay port (9101–9199)
    with curl, wget, nc or an HTTP library.
+6. `maestro test`, `record`, `studio` or `cloud`, wherever the command runs it
+   (directly, over ssh, in a quoted string), except in a command led by a
+   reader (grep, rg, git, sed, awk, head, tail, cat, less). flow.sh is the only
+   route to `maestro test` (item 192).
+7. `flow.sh` with no `-f` (a flow on stdin), or with `-f` naming a flow whose
+   first line is not `# exported from <name>.journey sha256 <hash>`. flow.sh
+   checks the rest in a session: that the flow is exactly what exporting its
+   promoted journey gives today, and the build gate.
 
 Not read: `.journey` files (a raw tap on a node the tree cannot reach belongs in
 one), this toolkit's own files, and `journey.sh edit`.
@@ -130,6 +138,71 @@ ENV_GAME = re.compile(
     r"\b(unset|export)\s+[^;&|]*\b(HOME|CLAUDE_CODE_SESSION_ID)\b|--ignore-environment|--unset")
 
 
+MAESTRO = re.compile(r"(?:^|[\s;&|(`\"'/])maestro(?=\s)")
+MAESTRO_ACTS = {"test", "record", "studio", "cloud"}
+MAESTRO_VALUED = {"--device", "--udid", "-p", "--platform", "--host", "--port", "--config"}
+READERS = {"grep", "egrep", "rg", "git", "sed", "awk", "head", "tail", "cat", "less", "wc"}
+SEGMENT = re.compile(r";|&&|\|\||\||\n")
+EXPORTED = re.compile(r"^# exported from \S+\.journey sha256 [0-9a-f]{64}$")
+
+
+def verdict_on_maestro(text, where):
+    """Rule 6: Maestro's acting subcommands anywhere but inside flow.sh."""
+    for seg in SEGMENT.split(text):
+        lead = seg.strip().split(None, 1)
+        if lead and os.path.basename(lead[0].strip("\"'(")) in READERS:
+            continue
+        for m in MAESTRO.finditer(seg):
+            rest = re.split(r"[\"'`)]", seg[m.end():], 1)[0].split()
+            i = 0
+            while i < len(rest) and rest[i].startswith("-"):
+                i += 2 if (rest[i] in MAESTRO_VALUED and "=" not in rest[i]) else 1
+            if i < len(rest) and rest[i] in MAESTRO_ACTS:
+                return ("%s runs `maestro %s`; a Maestro flow runs only through flow.sh, and "
+                        "only one exported from a promoted journey" % (where, rest[i]))
+    return None
+
+
+def verdict_on_flow(text, cwd, where):
+    """Rule 7: flow.sh on stdin, or on a flow that was not exported."""
+    words = words_of(text)
+    for i, w in enumerate(words):
+        if not w.endswith("flow.sh"):
+            continue
+        # Only where it runs: first word of a command, or after a runner.
+        # `grep … bin/flow.sh` names the file without running it.
+        prev = words[i - 1] if i else ""
+        if i and not (SEP.match(prev) or prev in ("bash", "sh", "exec", "env", "time", "nohup")
+                      or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", prev)):
+            continue
+        args = []
+        for x in words[i + 1:]:
+            if SEP.match(x):
+                break
+            args.append(x)
+        f = None
+        for j, a in enumerate(args):
+            m = re.match(r"^-[A-Za-z]*f(.*)$", a)
+            if m and not a.startswith("--"):
+                f = m.group(1) or (args[j + 1] if j + 1 < len(args) else "")
+                break
+        if not f:
+            return ("%s runs flow.sh on a flow from stdin; flow.sh runs only an exported flow, "
+                    "-f maestro/flows/<name>.yaml from journey.sh export" % where)
+        p = os.path.expanduser(os.path.expandvars(f))
+        if cwd and not os.path.isabs(p):
+            p = os.path.join(cwd, p)
+        try:
+            with open(p, errors="replace") as fh:
+                first = fh.readline().rstrip("\n")
+        except OSError:
+            continue          # flow.sh refuses what it cannot read
+        if not EXPORTED.match(first):
+            return ("%s runs flow.sh on %s, which journey.sh export did not write; export the "
+                    "journey instead: journey.sh export <name>" % (where, f))
+    return None
+
+
 def verdict_on_text(text, where):
     """Rules 3 and 5, and the build gate's environment."""
     if "driver.sh" in text and ENV_GAME.search(text):
@@ -187,11 +260,15 @@ def main():
     if re.search(r"\bjourney\.sh\s+edit\b", cmd) and "driver.sh" not in cmd:
         return 0
 
-    reason = verdict_on_calls(cmd, cwd, "this command") or verdict_on_text(cmd, "this command")
+    def verdict(text, where):
+        return (verdict_on_calls(text, cwd, where) or verdict_on_text(text, where)
+                or verdict_on_maestro(text, where) or verdict_on_flow(text, cwd, where))
+
+    reason = verdict(cmd, "this command")
     if not reason:
         for path, body in scripts_run(cmd, cwd):
             where = "the script " + path
-            reason = verdict_on_calls(body, cwd, where) or verdict_on_text(body, where)
+            reason = verdict(body, where)
             if reason:
                 break
     if not reason:

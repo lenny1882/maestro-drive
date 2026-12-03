@@ -6198,5 +6198,75 @@ out=$(HOME="$XH" JOURNEY_DIR="$XJ" FLOW_DIR="$XF" APP_ID=test.app MD_FRAME_CORRE
       bash "$REPO/bin/journey.sh" export 08-go 2>&1); rc=$?
 [ "$rc" = 0 ] && grep -q '^appId: test.app$' "$XF/08-go.yaml" 2>/dev/null && grep -q 'text: "Go"' "$XF/08-go.yaml" \
   && ok "journey.sh export writes maestro/flows/<name>.yaml" || no "journey.sh export writes maestro/flows/<name>.yaml" "rc=$rc: $out"
+
+echo
+echo "flows under the journey rules (item 192)"
+# The Bash hook: maestro test outside flow.sh, and flow.sh on anything but an
+# exported flow, are refused; reading about them is not.
+mkdir -p "$HKPROJ/maestro/flows"
+printf 'appId: x\n---\n- tapOn: "Go"\n' > "$HKPROJ/maestro/flows/hand.yaml"
+printf '# exported from 08-go.journey sha256 %s\n# by maestro-drive journey.sh export. Regenerate rather than edit.\nappId: x\n---\n- tapOn: "Go"\n' \
+  "$(printf x | sha256sum | cut -d' ' -f1)" > "$HKPROJ/maestro/flows/exp.yaml"
+for c in "maestro test flows/a.yaml" "ssh mac \"maestro --device ABC test /r/f.yaml\"" \
+         "cd x && /opt/homebrew/bin/maestro test a.yaml" "maestro studio" "maestro record a.yaml" \
+         "bin/flow.sh <<'Y'
+- tapOn: Go
+Y" "bin/flow.sh -q <<<'- tapOn: \"Back\"'" "bin/flow.sh -f $HKPROJ/maestro/flows/hand.yaml"; do
+  [ "$(hk s-192 "$c")" = 2 ] && ok "hook refuses: ${c%%$'\n'*}" || no "hook refuses: ${c%%$'\n'*}" "passed"
+done
+for c in "bin/flow.sh -f $HKPROJ/maestro/flows/exp.yaml" "grep -n 'maestro test' bin/flow.sh" \
+         "maestro hierarchy" "ssh mac 'maestro --version'"; do
+  [ "$(hk s-192 "$c")" = 0 ] && ok "hook allows: $c" || no "hook allows: $c" "refused"
+done
+# The acting maestro-mac MCP tools are refused in every session, not only a locked one.
+for t in run run_on_cloud open_maestro_viewer; do
+  [ "$(lmcp s-unlocked "mcp__maestro-mac__$t" '{"device_id":"x","yaml":"- tapOn: Go"}')" = 2 ] \
+    && ok "unlocked: mcp__maestro-mac__$t is refused" || no "unlocked: mcp__maestro-mac__$t is refused" "passed"
+done
+[ "$(lmcp s-unlocked mcp__maestro-mac__inspect_screen '{"device_id":"x"}')" = 0 ] \
+  && ok "unlocked: inspect_screen allowed" || no "unlocked: inspect_screen allowed" "refused"
+
+# flow.sh itself, in a session: only a flow that is exactly what journey.sh
+# export makes of a promoted journey today, on the confirmed build.
+FB="$TMP/flowbin"; mkdir -p "$FB"
+cp "$REPO/bin/flow.sh" "$REPO/bin/export-flow.py" "$REPO/bin/journeyrec.py" "$REPO/bin/buildgate.py" "$FB/"
+cat > "$FB/lib.sh" <<LIBSH
+APP_ID=test.app; JOURNEY_DIR="$XJ"; RDIR=/r; LDIR="$TMP/flowld"; RHELP=/r; REPO=/repo
+PLATFORM_SH=/r/platform.sh; FRAMEWORK_SH=/r/framework.sh; RUNNER=flutter
+_app_vars(){ :; }; _dev(){ echo devA; }; _no_phone(){ return 0; }; _pull(){ :; }
+_ssh(){ case "\$*" in
+  *frame-correction*) return \${FC_RC:-1} ;;
+  *installed-info*)   printf '%s\n' "\${INFO:-container=c1 epoch=1}" | tr ' ' '\n' ;;
+  *"maestro --device"*) cat >/dev/null; echo "ran maestro"; return \${FLOW_RC:-0} ;;
+esac; }
+LIBSH
+printf 'container=c1\nepoch=1\n' | HOME="$XH" python3 "$FB/buildgate.py" confirm test.app devA test >/dev/null
+fl(){ HOME="$XH" TMPDIR="$TMP/flowtmp" CLAUDE_CODE_SESSION_ID=s192 bash "$FB/flow.sh" -q "$@" 2>&1; }
+mkdir -p "$TMP/flowtmp"
+out=$(fl -f "$XF/08-go.yaml"); rc=$?
+[ "$rc" = 0 ] && grep -q 'ran maestro' <<< "$out" && ok "flow.sh runs an exported flow of a promoted journey" \
+  || no "flow.sh runs an exported flow of a promoted journey" "rc=$rc: $out"
+cp "$XF/08-go.yaml" "$TMP/flowtmp/edited.yaml"; printf -- '- tapOn: "Other"\n' >> "$TMP/flowtmp/edited.yaml"
+out=$(fl -f "$TMP/flowtmp/edited.yaml"); rc=$?
+[ "$rc" != 0 ] && ! grep -q 'ran maestro' <<< "$out" && ok "flow.sh refuses an exported flow edited by hand" \
+  || no "flow.sh refuses an exported flow edited by hand" "rc=$rc: $out"
+out=$(printf -- '- tapOn: "Go"\n' | fl); rc=$?
+[ "$rc" != 0 ] && ! grep -q 'ran maestro' <<< "$out" && ok "flow.sh refuses a flow on stdin in a session" \
+  || no "flow.sh refuses a flow on stdin in a session" "rc=$rc: $out"
+out=$(FC_RC=0 fl -f "$XF/08-go.yaml"); rc=$?
+[ "$rc" != 0 ] && ! grep -q 'ran maestro' <<< "$out" && ok "flow.sh refuses on an app whose frames need correcting" \
+  || no "flow.sh refuses on an app whose frames need correcting" "rc=$rc: $out"
+out=$(INFO="container=c2 epoch=9" fl -f "$XF/08-go.yaml"); rc=$?
+[ "$rc" = 6 ] && ! grep -q 'ran maestro' <<< "$out" && ok "flow.sh runs the build gate (exit 6 on another build)" \
+  || no "flow.sh runs the build gate (exit 6 on another build)" "rc=$rc: $out"
+rm -rf "$TMP/flowtmp/maestro-drive-failed"
+out=$(FLOW_RC=1 fl -f "$XF/08-go.yaml"); rc=$?
+mk=$(cat "$TMP"/flowtmp/maestro-drive-failed/s192.* 2>/dev/null)
+[ "$rc" = 1 ] && grep -q "journey: FAILED at $XJ/08-go.journey:" <<< "$mk" \
+  && ok "a failed exported flow leaves the journey failure the lock reads" \
+  || no "a failed exported flow leaves the journey failure the lock reads" "rc=$rc marker=$mk out=$out"
+out=$(printf -- '- tapOn: "Go"\n' | HOME="$XH" env -u CLAUDE_CODE_SESSION_ID bash "$FB/flow.sh" -q 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -q 'ran maestro' <<< "$out" && ok "outside a session flow.sh still runs any flow" \
+  || no "outside a session flow.sh still runs any flow" "rc=$rc: $out"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

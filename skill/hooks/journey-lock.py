@@ -262,6 +262,16 @@ def pre(payload):
                              "Only the user clears a lock, in their own terminal.\n")
             return 2
 
+    # At all times (item 192): the Maestro MCP tools that act on a device run a
+    # flow nobody exported from a journey. Reading tools (inspect_screen,
+    # take_screenshot, list_devices, cheat_sheet) pass.
+    if tool.startswith("mcp__maestro-mac__") and tool.split("__")[-1] in MCP_ACTING:
+        sys.stderr.write("Blocked: %s acts on the device with a flow that was not exported from a "
+                         "promoted journey. Run a journey (driver.sh script), or an exported flow "
+                         "(journey.sh export <name>, then flow.sh -f maestro/flows/<name>.yaml). "
+                         "Reading the screen through this server is not refused.\n" % tool)
+        return 2
+
     lp = lock_path(payload.get("session_id", ""))
     if not os.path.exists(lp):
         return 0

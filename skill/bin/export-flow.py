@@ -2,6 +2,12 @@
 """Export a promoted journey as a Maestro flow (BACKLOG item 100).
 
     export-flow.py <journey-dir> <name> <app-id> --frame-correction 0|1 [--out <file>]
+    export-flow.py verify <flow> <journey-dir> <app-id> --frame-correction 0|1
+
+`verify` is flow.sh's check in a Claude session (BACKLOG item 192): the flow
+must be exactly what exporting its journey gives today, so a hand-edited flow,
+one whose journey changed or lost its promotion, or one for an app whose frames
+need correcting is refused. It prints the journey's path when the flow passes.
 
 Journeys stay the replay format; this is for a run wanted outside this toolkit
 (CI, a device farm, Maestro Studio). The flow goes to stdout, or to --out.
@@ -215,6 +221,48 @@ class Exporter:
         raise Refuse("%s: '%s' has no Maestro equivalent: %s" % (where, v, line))
 
 
+HEADER = re.compile(r"^# exported from (\S+\.journey) sha256 ([0-9a-f]{64})$")
+
+
+def render(jdir, name, app, fc):
+    """The flow text for a journey, or raise Refuse."""
+    if fc == "1":
+        raise Refuse("this app's frames need correcting (the framework's frame-correction "
+                     "answer), so a Maestro flow would tap the wrong places. It stays a journey")
+    path = os.path.join(jdir, name if name.endswith(".journey") else name + ".journey")
+    body = Exporter(jdir).convert(path)
+    h = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    return path, "\n".join(["# exported from %s sha256 %s" % (os.path.basename(path), h),
+                            "# by maestro-drive journey.sh export. Regenerate rather than edit.",
+                            "appId: %s" % app, "---"] + body) + "\n"
+
+
+def verify(flow, jdir, app, fc):
+    try:
+        text = open(flow, errors="replace").read()
+    except OSError as e:
+        sys.stderr.write("flow: cannot read %s (%s).\n" % (flow, e))
+        return 1
+    m = HEADER.match(text.split("\n", 1)[0])
+    if not m:
+        sys.stderr.write("flow: %s was not exported from a journey (its first line is not "
+                         "`# exported from <name>.journey sha256 <hash>`). In a session, flow.sh "
+                         "runs only a flow journey.sh export wrote from a promoted journey.\n" % flow)
+        return 1
+    try:
+        path, want = render(jdir, m.group(1), app, fc)
+    except Refuse as e:
+        sys.stderr.write("flow: %s: %s.\n" % (flow, e))
+        return 1
+    if text != want:
+        sys.stderr.write("flow: %s is not what exporting %s gives today: it was edited, or the "
+                         "journey changed. Export it again: journey.sh export %s\n"
+                         % (flow, m.group(1), m.group(1)[:-len(".journey")]))
+        return 1
+    print(path)
+    return 0
+
+
 def main(argv):
     args, opts = [], {}
     it = iter(argv)
@@ -223,25 +271,20 @@ def main(argv):
             opts[x] = next(it, "")
         else:
             args.append(x)
-    if len(args) != 3 or opts.get("--frame-correction") not in ("0", "1"):
+    if opts.get("--frame-correction") not in ("0", "1"):
+        sys.stderr.write(__doc__.split("\n\n")[1] + "\n")
+        return 2
+    if len(args) == 4 and args[0] == "verify":
+        return verify(args[1], args[2], args[3], opts["--frame-correction"])
+    if len(args) != 3:
         sys.stderr.write(__doc__.split("\n\n")[1] + "\n")
         return 2
     jdir, name, app = args
-    if opts["--frame-correction"] == "1":
-        sys.stderr.write("export: this app's frames need correcting (the framework's "
-                         "frame-correction answer), so a Maestro flow would tap the wrong "
-                         "places. It stays a journey.\n")
-        return 1
-    path = os.path.join(jdir, name if name.endswith(".journey") else name + ".journey")
     try:
-        body = Exporter(jdir).convert(path)
+        _, text = render(jdir, name, app, opts["--frame-correction"])
     except Refuse as e:
         sys.stderr.write("export: %s. Nothing was written.\n" % e)
         return 1
-    h = hashlib.sha256(open(path, "rb").read()).hexdigest()
-    text = "\n".join(["# exported from %s sha256 %s" % (os.path.basename(path), h),
-                      "# by maestro-drive journey.sh export. Regenerate rather than edit.",
-                      "appId: %s" % app, "---"] + body) + "\n"
     if opts.get("--out"):
         os.makedirs(os.path.dirname(os.path.abspath(opts["--out"])), exist_ok=True)
         with open(opts["--out"], "w") as f:

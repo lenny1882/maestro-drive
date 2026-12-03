@@ -4531,3 +4531,32 @@ framework's misreported frames applies only where that framework says it is need
   marker and the identity marker is not ignored; with it on, SUBMIT resolves at 196.5,550.2 as before; the
   Flutter verb answers 3.41.9 yes, 3.49.0 no and an unreadable SDK yes; `driver.sh point` on the fixture
   resolves differently for the two answers.
+
+## 192. Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools — **DONE, 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2).**
+
+**What.** `hooks/gate-journey-first.py` refuses `driver.sh` action verbs, `script --steps`, journeys outside
+the project and calls at the driver ports. It does not look at `flow.sh`, `maestro test`, or the maestro-mac
+MCP tools that act (`run` and the tap and input tools). A session refused a `driver.sh tapon` can act on the
+same simulator through any of them; only item 181's lock stops them, and only after a journey has failed.
+
+**Why.** Item 180's refusal binds only the route it names.
+
+**Done, 3 Dec 2026.**
+- `hooks/gate-journey-first.py` rule 6 refuses `maestro test`, `record`, `studio` and `cloud` wherever a
+  command runs them (directly, a path to the binary, inside an ssh string), skipping commands led by a reader
+  (grep, rg, git, sed, awk, head, tail, cat, less, wc). Rule 7 refuses `flow.sh` with no `-f`, and `flow.sh
+  -f` on a file whose first line is not `# exported from <name>.journey sha256 <hash>`. The shell wrapper now
+  passes any command mentioning `maestro` to the checker.
+- `hooks/journey-lock.py` refuses `mcp__maestro-mac__run`, `run_on_cloud` and `open_maestro_viewer` in every
+  session, not only a locked one. `inspect_screen`, `take_screenshot`, `list_devices` and `cheat_sheet` pass.
+- `bin/flow.sh` in a session: refuses stdin; asks the framework module's `frame-correction` itself (not the
+  environment); runs `export-flow.py verify`, which exports the named journey again and refuses unless the
+  flow is byte-identical (so an edited flow, a changed or unpromoted journey, or one of its includes, is
+  refused); runs item 182's build gate (exit 6); on a failed run prints `journey: FAILED at
+  <journey>:0 — exported flow <file> failed` and leaves the same marker as `driver.sh`, so item 181's lock
+  takes it. Outside a session it runs any flow, as before.
+- Tests, failing before: each refused command, the readers and `maestro hierarchy` allowed, the three MCP
+  tools refused unlocked, and `flow.sh` on an exported flow run, an edited one refused, stdin refused, a
+  frame-correcting app refused, another build refused with exit 6, a failure leaving the lock's marker.
