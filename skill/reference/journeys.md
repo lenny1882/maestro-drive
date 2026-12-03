@@ -340,14 +340,11 @@ chain signed-in
   run 14-basket-empty
 ```
 
-A debug build on iOS 26 runs only under `flutter run`, which starts it with
-LLDB; launched any other way it stops on "debug mode Flutter apps can only be
-launched from Flutter tooling". Start it under `flutter run` with its stdin a
-fifo held open on the Mac, and set `MD_FLUTTER_RUN_IN` to that fifo: each
-chain then restarts the app with `flutter run`'s hot restart (`R`) instead of
-killing and launching it, and waits for a new "Restarted application" line in
-`flutter run`'s log (`MD_FLUTTER_RUN_LOG`, by default `run.log` beside the
-fifo) before checking the start screen.
+A debug build on an iOS 17+ phone runs only under a debugger. `driver.sh
+launch` and `kill`, and so each chain's relaunch, go through the ios-device
+module, which starts such a build under Xcode's lldb and keeps lldb attached
+(`physical-device.md` section 7). The first launch of a new install takes a
+few seconds more while the module asks the phone whether the build is debug.
 
 `set` and `start` take the rest of the line; `start` may end with the seconds
 to wait (30 by default). `run` values are shell words, so quote one with spaces.

@@ -74,15 +74,15 @@ case "${1:-list}" in
   up)
     udid=${2:?usage: device.sh up <udid> [port]}
     # A phone is runners/ios-device's whatever PLATFORM says, because that is
-    # what this script is for. The module carries deviceup.sh and iproxy.py and
-    # bin/install.sh pushes all three together (BACKLOG item 87, 5.4).
+    # what this script is for. The module carries deviceup.sh, iproxy.py and
+    # debuglaunch.sh, and bin/install.sh pushes them together (BACKLOG item 87, 5.4).
     PL="$RMODS/ios-device/platform.sh"
     "$HERE/runner.sh" platform claim "$udid" 2>/dev/null ||
       PLATFORM=ios-device "$HERE/runner.sh" platform claim "$udid" >/dev/null 2>&1 || {
         echo "device: $udid is not a physical device udid — a simulator is bin/drivers.sh up" >&2
         exit 2; }
     _ssh "mkdir -p '$RMODS/ios-device/driver'" >/dev/null
-    _push "$HERE/../runners/ios-device/platform.sh" \
+    _push "$HERE/../runners/ios-device/platform.sh" "$HERE/../runners/ios-device/debuglaunch.sh" \
           "$HERE/../runners/ios-device/deviceup.sh" "$HERE/../runners/ios-device/iproxy.py" \
           "$RMODS/ios-device/" &&
       _push "$HERE/../runners/ios-device/driver/build.sh" "$HERE/../runners/ios-device/driver/sign.sh" \

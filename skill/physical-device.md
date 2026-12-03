@@ -615,6 +615,29 @@ the Mac:
   (`POST /launchApp`) is not Xcode tooling to the engine: it shows the same
   "debug mode Flutter apps can only be launched from Flutter tooling" screen as a
   plain devicectl launch.
+
+  `runners/ios-device/platform.sh launch` does this (item 196), through
+  `debuglaunch.sh` beside it, and `driver.sh launch`, a journey's `launch` and
+  each chain of `journey.sh sweep` reach it. Measured 3 Dec 2026 on the same
+  phone:
+  - **Which builds.** A devicectl launch with `--console` prints the engine's
+    refusal within 2 s on a debug build and nothing on any other. `launch` asks
+    once per install (the bundle's path on the phone, its version and build) and
+    keeps the answer in `$RDIR/dbg-<udid>/mode.<app-id>`. Any other build exits 2
+    and `driver.sh` launches it through the driver as before.
+  - **When it is up.** After `process continue`, lldb prints `1 location added
+    to breakpoint 1` and not `Process <pid> resuming`: under `SetAsync(False)`
+    `continue` blocks for the app's life and lldb holds that line back.
+    `launch` returns 15 to 16 s after it starts; the store/PIN screen follows
+    about 20 s later, which `driver.sh`'s 30 s settle covers.
+  - **Stopping it.** lldb, blocked in `continue`, reads no more commands, so
+    `process kill` through the fifo does nothing. `kill` sends SIGKILL with
+    `devicectl device process terminate --kill` (a SIGTERM is the debugger's to
+    catch), then stops lldb and the fifo's holder, with SIGKILL for an lldb still
+    there after 2 s. It takes 3 s. lldb's log is written in blocks, so its
+    `Process <pid> exited` line can come late.
+  - Session state is in `$RDIR/dbg-<udid>/`: `lldb.log`, `launch.json`, the fifo
+    `in`, and the lldb, holder and app pids.
 - **iOS 18 (XS Max, 18.7.9), and when LLDB or mDNS fails:** launch the installed
   debug build with `devicectl device process launch`, read its URI with
   `framework.sh vm-url <udid> <flutter-bin>`, then `flutter attach -d <udid> -t

@@ -193,6 +193,56 @@ screenshot)
     --device "${1:?screenshot <id> <path>}" --destination "${2:?path}" >/dev/null 2>&1
   ;;
 
+launch)
+  # A debug Flutter build on iOS 17 or later runs only under a debugger: started
+  # by devicectl or by the driver's /launchApp it shows "debug mode Flutter apps
+  # can only be launched from Flutter tooling" (BACKLOG item 196). Such a build
+  # is launched by debuglaunch.sh beside this file, under Xcode's lldb, kept
+  # attached. Exit 2 means any other build: the caller launches it through the
+  # driver as before.
+  #
+  # Which builds are debug: the first launch of an install asks the phone. A
+  # devicectl launch with --console prints the engine's refusal within 2 s on a
+  # debug build (measured 3 Dec 2026, iPhone 11, iOS 26.5.2) and nothing on any
+  # other. The answer is kept per install, keyed on the bundle's path on the
+  # phone with its version and build, so later launches ask nothing.
+  _id=${1:?launch <id> <app-id>}; _appid=${2:?app-id}
+  _rd=${RDIR:-/tmp/maestro-mac}; _d=$_rd/dbg-$_id; mkdir -p "$_d" || exit 1
+  _key=$(xcrun devicectl device info apps --device "$_id" --json-output /dev/stdout 2>/dev/null |
+    APPID="$_appid" python3 -c '
+import json, os, sys
+try:
+    apps = json.load(sys.stdin)["result"]["apps"]
+except Exception:
+    sys.exit(1)
+for a in apps:
+    if a.get("bundleIdentifier") == os.environ["APPID"]:
+        print("%s %s %s" % (a.get("url", ""), a.get("version", ""), a.get("bundleVersion", "")))
+        sys.exit(0)
+sys.exit(1)
+') || { echo "runners/ios-device launch: $_appid is not installed on $_id" >&2; exit 1; }
+  _mode=$(awk -v k="$_key" 'substr($0, 1, length(k) + 1) == k " " { print $NF }' "$_d/mode.$_appid" 2>/dev/null)
+  if [ -z "$_mode" ]; then
+    # devicectl waits on the app's console until the app ends; a debug build
+    # ends at once, any other runs on, so the wait is cut at DBG_PROBE_TMO.
+    _out=$(perl -e 'alarm shift; exec @ARGV' "${DBG_PROBE_TMO:-8}" \
+      xcrun devicectl device process launch --device "$_id" --terminate-existing --console "$_appid" 2>&1)
+    case "$_out" in
+      *"FlutterEngine instance in debug mode without Flutter tooling"*) _mode=debug ;;
+      *) _mode=plain ;;
+    esac
+    echo "$_key $_mode" > "$_d/mode.$_appid"
+  fi
+  [ "$_mode" = debug ] || exit 2
+  exec sh "$HERE/debuglaunch.sh" "$_id" "$_appid" "$_rd"
+  ;;
+
+kill)
+  # Ends a debuglaunch.sh session: the app through lldb, then lldb. Exit 2 when
+  # this app has none, and the caller stops it through the driver.
+  exec sh "$HERE/debuglaunch.sh" --stop "${1:?kill <id> <app-id>}" "${2:?app-id}" "${RDIR:-/tmp/maestro-mac}"
+  ;;
+
 capture-cmd)
   # UNANSWERED. Maestro's capture binary takes a platform word — `ios` for a
   # simulator — and whether it drives a physical device at all is not something
@@ -209,7 +259,7 @@ capture-cmd)
 # failed journey has the session locked, so a session cannot build or launch
 # round the lock with this module's tools (BACKLOG item 189).
 raw-tools)
-  printf '%s\n' xcrun devicectl xcodebuild idevicesyslog ideviceinstaller idevice_id iproxy ios-deploy pod
+  printf '%s\n' xcrun devicectl xcodebuild lldb idevicesyslog ideviceinstaller idevice_id iproxy ios-deploy pod
   exit 0
   ;;
 

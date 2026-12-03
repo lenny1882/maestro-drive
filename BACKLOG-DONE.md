@@ -4631,3 +4631,55 @@ runs nothing.
   ending only its chain, an absent start screen, the environment over `set`, an unknown line refused before
   anything runs, no lock marker under the sweep (with a control run showing the marker without it), and the
   hook refusing `MD_SWEEP` on a command and in a script while allowing `journey.sh sweep`.
+
+## 196. `driver.sh launch` cannot start a debug build on an iOS 26 phone — **DONE, 3 Dec 2026**
+
+**What.** On iOS 26 a debug Flutter build launched without a debugger logs `Could not call
+ptrace(PT_TRACE_ME): Operation not permitted` and `Cannot create a FlutterEngine instance in debug mode
+without Flutter tooling or Xcode`, and shows "In iOS 14+, debug mode Flutter apps can only be launched from
+Flutter tooling…". `runners/ios-device` launches with devicectl, and the XCUITest driver's `/launchApp` gives
+the same screen. So `driver.sh kill` then `launch` leaves the app there, and so does every chain's `start` in
+`journey.sh sweep`. The only route the toolkit knew was `flutter run --use-application-binary` (item 176),
+which needs a Flutter SDK and a checkout on the Mac, took 71 s, and turns a relaunch into a hot restart, which
+is asynchronous (item 193's third sweep).
+
+**Found, 3 Dec 2026.** Xcode's lldb launches it, driven as `flutter_tools`' `lldb.dart` drives it: devicectl
+`--start-stopped`, then lldb kept attached through a held-open fifo, with the `NOTIFY_DEBUGGER_ABOUT_RX_PAGES`
+breakpoint and its Python script, attach, wait for `stopped`, continue. Run live on hz's iPhone 11 (iOS
+26.5.2): the uat debug build reached its store/PIN screen about 20 s after the launch.
+`physical-device.md` section 7 has the steps.
+
+**To do.**
+- `runners/ios-device/platform.sh launch`: for a debug build on iOS 17 or later, launch this way and keep lldb
+  attached; `kill` stops lldb and the app. How a build is known to be debug is part of the work (the refusal
+  in the syslog, or the build's own markers).
+- Tests first, offline, with devicectl and lldb stubs: the command order, the wait for `stopped` before
+  `continue`, the breakpoint script, and a failure named when lldb reports one of `lldb.dart`'s fatal errors.
+- Then drop the `flutter run` route from `journey.sh sweep` (`MD_FLUTTER_RUN_IN`, `MD_FLUTTER_RUN_LOG`, the
+  restart wait), so the sweep relaunches through `driver.sh` on every platform.
+- `physical-device.md` and `reference/journeys.md` to match; run live on the iPhone 11, then item 193's sweep.
+
+**Done, 3 Dec 2026.**
+- `runners/ios-device/platform.sh launch <udid> <app-id>`: the first launch of an install asks the phone with a
+  devicectl `--console` launch, whose output carries the engine's refusal within 2 s on a debug build; the
+  answer is kept per install (bundle path, version, build) in `$RDIR/dbg-<udid>/mode.<app-id>`. A debug build
+  goes to `debuglaunch.sh` beside it, which launches it under lldb and keeps lldb attached; any other build
+  exits 2. `kill` sends the app SIGKILL through `devicectl device process terminate --kill`, then stops lldb
+  and the fifo's holder; exit 2 when this app has no lldb session.
+- `driver.sh launch` and `kill`, and the journey verbs, ask the platform module first and use `/launchApp` and
+  `/terminateApp` on exit 2. `launch` and `kill` are contract verbs (`runners/README.md`); ios, android and the
+  template exit 2. `lldb` is one of ios-device's raw tools, so the journey lock refuses it.
+- `journey.sh sweep` relaunches through `driver.sh` on every platform: `MD_FLUTTER_RUN_IN`,
+  `MD_FLUTTER_RUN_LOG` and the restart wait are gone.
+- Found live and built in: after `process continue` lldb prints `1 location added to breakpoint 1` and holds
+  back `Process <pid> resuming`, so `launch` waits for the first; lldb, blocked in `continue`, reads no
+  `process kill`, so `kill` goes through devicectl; lldb can outlive a SIGTERM by a moment, so it gets SIGKILL
+  after 2 s.
+- Tests, 20 failing before: the command order with stubbed devicectl and lldb (the stub's stop comes a second
+  after the attach), `continue` only after the stop, the breakpoint script, lldb kept attached, the cached
+  answer and a new install asked again, a non-debug build exiting 2 with no lldb, an lldb `error:` line ending
+  the launch and naming it, an app not installed, `kill` for another app and with no session, `driver.sh`
+  on module exit 0, 2 and 1 for both verbs and the journey verbs, the contract verbs in every module. 975 pass.
+- Live on hz's iPhone 11 (iOS 26.5.2), `3.0.10-uat (44)` debug: `launch` 15 to 16 s, store/PIN screen about
+  20 s later; `kill` 3 s, leaving no app process, lldb or holder; `kill` again exits 2; launch, kill, launch
+  repeated. `physical-device.md` section 7 and `reference/journeys.md` describe it.

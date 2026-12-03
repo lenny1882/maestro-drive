@@ -207,6 +207,13 @@ capture-cmd)
   exit 2
   ;;
 
+launch|kill)
+  # Exit 2: this platform launches and stops an app through the driver, which
+  # is what bin/driver.sh does on this answer. runners/ios-device has its own
+  # for a debug build on a phone (BACKLOG item 196).
+  exit 2
+  ;;
+
 # --- raw-tools ---------------------------------------------------------------
 # The commands this module's own work runs underneath the toolkit, one per line:
 # its build tool, device tools and package managers. Runs anywhere and reads
@@ -222,7 +229,7 @@ raw-tools)
   echo "platform runner: unknown verb '${VERB:-(none)}'" >&2
   echo "  claim devices boot shutdown install container data-container" >&2
   echo "  prefs-read prefs-flush orientations screenshot" >&2
-  echo "  driver-up driver-down driver-scan capture-cmd raw-tools" >&2
+  echo "  driver-up driver-down driver-scan capture-cmd launch kill raw-tools" >&2
   exit 2
   ;;
 esac

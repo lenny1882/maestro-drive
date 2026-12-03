@@ -103,7 +103,7 @@ for m in ios ios-device android; do
   for v in claim devices boot shutdown install installed-info container \
            data-container prefs-read prefs-flush orientations screenshot \
            driver-up driver-down driver-scan uninstall locked last-used \
-           capture-cmd; do
+           capture-cmd launch kill; do
     printf '%s\n' "$have" | drain_grep -qx "$v" || miss="$miss $v"
   done
   [ -z "$miss" ] && ok "runners/$m/platform.sh answers every contract verb" \
@@ -6336,8 +6336,7 @@ cat > "$SW/bin/driver.sh" <<'DRV'
 cat >/dev/null
 case "$1" in
   kill|launch) echo "$1" >> "$SWLOG.kl"; exit 0 ;;
-  expect) [ -n "${FR_LOG:-}" ] && echo "expect after $(grep -c 'Restarted application' "$FR_LOG") restarts" >> "$SWLOG.kl"
-          case " ${NO_START:-} " in *" $2 "*) exit 1 ;; esac; exit 0 ;;
+  expect) case " ${NO_START:-} " in *" $2 "*) exit 1 ;; esac; exit 0 ;;
   script) echo "$2|${TAB:-}|${STORE:-}|${MD_SWEEP:-}" >> "$SWLOG"
           [ "$2" = "${FAIL_J:-}.journey" ] && { echo "journey: FAILED at $2:1 — x" >&2; exit 1; }
           echo "ok"; exit 0 ;;
@@ -6387,31 +6386,14 @@ printf 'chain x\n  bogus a\n' > "$SW/proj/bad.chains"
 [ "$(cut -d'|' -f1 "$SW/log" | tr '\n' ' ')" = "d.journey e.journey " ] && grep -q '^sweep: 2 passed, 0 failed, 3 not run$' <<< "$out" \
   && ok "a chain whose start is missing does not stop the next chain" \
   || no "a chain whose start is missing does not stop the next chain" "$(cat "$SW/log") / $out"
-# A debug build on iOS 26 runs only under flutter run (item 176): the sweep then
-# restarts it through flutter run's stdin, never kill/launch, which would leave
-# it on "debug mode ... only launched from Flutter tooling".
+# Each chain starts with kill then launch through driver.sh, on every platform:
+# a debug build on a phone is launched under lldb by the ios-device module (item
+# 196), so the flutter run route is gone and MD_FLUTTER_RUN_IN changes nothing.
 printf '_ssh(){ echo "ssh: $*" >> "$SWLOG.kl"; }\n' > "$SW/bin/lib.sh"
-: > "$SW/log"; : > "$SW/log.kl"; out=$(MD_FLUTTER_RUN_IN=/tmp/maestro-mac/fr-hz/in MD_FLUTTER_RUN_LOG=/tmp/maestro-mac/fr-hz/run.log sw)
-[ "$(grep -c "printf R > '/tmp/maestro-mac/fr-hz/in'" "$SW/log.kl")" = 2 ] && ! grep -qx 'kill\|launch' "$SW/log.kl" && grep -q '^sweep: 5 passed' <<< "$out" \
-  && ok "under flutter run each chain hot-restarts through its stdin, with no kill or launch" \
-  || no "under flutter run each chain hot-restarts through its stdin, with no kill or launch" "$(cat "$SW/log.kl") / $out"
-: > "$SW/log.kl"; out=$(sw)
-[ "$(tr '\n' ' ' < "$SW/log.kl")" = "kill launch kill launch " ] && ok "without it each chain kills and launches" \
-  || no "without it each chain kills and launches" "$(cat "$SW/log.kl")"
-# flutter run restarts asynchronously: the start screen is checked only once the
-# log says the restart is done, or the check sees the old screen and the journey
-# then meets a blank one (seen live, 3 Dec 2026).
-printf '_ssh(){ sh -c "$*"; }\n' > "$SW/bin/lib.sh"
-FRD="$SW/fr"; mkdir -p "$FRD"; : > "$FRD/in"; printf 'A Dart VM Service on x\n' > "$FRD/run.log"
-( for _ in $(seq 1 300); do
-    if [ -s "$FRD/in" ]; then : > "$FRD/in"; sleep 1; echo "Restarted application in 1,000ms." >> "$FRD/run.log"; fi
-    [ -e "$FRD/stop" ] && exit 0; sleep 0.1; done ) &
-frp=$!
-: > "$SW/log.kl"; out=$(FR_LOG="$FRD/run.log" MD_FLUTTER_RUN_IN="$FRD/in" MD_FLUTTER_RUN_LOG="$FRD/run.log" sw)
-touch "$FRD/stop"; wait "$frp" 2>/dev/null
-[ "$(grep '^expect' "$SW/log.kl" | tr '\n' ' ')" = "expect after 1 restarts expect after 2 restarts " ] \
-  && ok "the start screen is checked only after flutter run says the restart is done" \
-  || no "the start screen is checked only after flutter run says the restart is done" "$(cat "$SW/log.kl") / $out"
+: > "$SW/log.kl"; out=$(MD_FLUTTER_RUN_IN=/tmp/maestro-mac/fr-hz/in sw)
+[ "$(tr '\n' ' ' < "$SW/log.kl")" = "kill launch kill launch " ] && grep -q '^sweep: 5 passed' <<< "$out" \
+  && ok "each chain kills and launches through driver.sh, with or without MD_FLUTTER_RUN_IN" \
+  || no "each chain kills and launches through driver.sh, with or without MD_FLUTTER_RUN_IN" "$(cat "$SW/log.kl") / $out"
 # driver.sh under a sweep leaves no lock marker; the hook refuses MD_SWEEP from a session
 mkdir -p "$TMP/swfail"
 ( cd "$TMP" && unset CLAUDE_CODE_SESSION_ID && PATH="$TMP/stub:$PATH" TMPDIR="$TMP/swfail" MD_SWEEP=1 \
@@ -6427,5 +6409,175 @@ mkdir -p "$TMP/swfail2"
 printf 'export MD_SWEEP=1\nbin/driver.sh script a.journey\n' > "$HKPROJ/sw.sh"
 [ "$(hk s-195 "bash $HKPROJ/sw.sh")" = 2 ] && ok "hook refuses MD_SWEEP in a script" || no "hook refuses MD_SWEEP in a script" "passed"
 [ "$(hk s-195 'bin/journey.sh sweep')" = 0 ] && ok "hook allows journey.sh sweep" || no "hook allows journey.sh sweep" "refused"
+echo "a debug build on a phone launches under lldb (item 196)"
+# Offline: a stub xcrun answers devicectl as the iPhone 11 did on 3 Dec 2026,
+# and a stub lldb answers as Xcode's did, with its stop arriving a second after
+# the attach, as a real one does. DBG_LOG records the order things happened in.
+DS="$TMP/dbg196"; rm -rf "$DS"; mkdir -p "$DS/bin" "$DS/rd"
+cat > "$DS/bin/xcrun" <<'XR'
+#!/bin/bash
+case "$*" in
+  "devicectl device info apps"*)
+    [ -n "${NOT_INSTALLED:-}" ] && { echo '{"result":{"apps":[]}}'; exit 0; }
+    printf '{"result":{"apps":[{"bundleIdentifier":"com.example.app","url":"%s","version":"1.0","bundleVersion":"7"}]}}\n' \
+      "${APP_URL:-file:///private/var/containers/Bundle/Application/A/Runner.app/}" ;;
+  *"process launch"*--console*)
+    echo probe >> "$DBG_LOG"
+    if [ "${PROBE:-debug}" = debug ]; then
+      echo "Runner[890:154264] Cannot create a FlutterEngine instance in debug mode without Flutter tooling or Xcode."
+      echo "App terminated due to signal 14."; exit 0
+    fi
+    sleep 30 ;;
+  *"process launch"*--start-stopped*)
+    echo launch-stopped >> "$DBG_LOG"
+    j=; prev=; for a in "$@"; do [ "$prev" = --json-output ] && j=$a; prev=$a; done
+    echo '{"result":{"process":{"processIdentifier":833}}}' > "$j" ;;
+  *"process terminate"*--kill*)
+    echo terminate >> "$DBG_LOG"
+    # lldb sees its process die, as Xcode's did.
+    for f in "$RDIR"/dbg-*/lldb.log; do echo "Process 833 exited with status = 9 (0x00000009) killed" >> "$f"; done ;;
+  lldb) exec bash "$(dirname "$0")/lldb-stub" ;;
+esac
+XR
+cat > "$DS/bin/lldb-stub" <<'LL'
+#!/bin/bash
+st="$DBG_LOG.stopped"; rm -f "$st"
+while IFS= read -r l; do
+  echo "(lldb) $l"; echo "lldb: $l" >> "$DBG_LOG"
+  case "$l" in
+    "breakpoint set"*) echo "Breakpoint 1: no locations (pending)." ;;
+    "device process attach --pid "*)
+      p=${l##* }
+      [ "${LLDB_FAIL:-}" = attach ] && { echo "error: attach failed: lost connection"; continue; }
+      ( sleep 1; echo "Process $p stopped"; touch "$st" ) & ;;
+    "process continue")
+      # Xcode's lldb, under SetAsync(False), prints no "resuming" line here.
+      if [ -e "$st" ]; then echo "1 location added to breakpoint 1"
+      else echo "error: Process must be launched."; fi ;;
+  esac
+done
+LL
+chmod +x "$DS/bin/xcrun" "$DS/bin/lldb-stub"
+U=00008030-001858493C91402E
+pl(){ PATH="$DS/bin:$PATH" DBG_LOG="$DS/log" RDIR="$DS/rd" DBG_TMO=10 DBG_PROBE_TMO=1 \
+      sh "$RS/ios-device/platform.sh" "$@" 2>&1; }
+order(){ grep -E '^(probe|launch-stopped|terminate|lldb: (device select|breakpoint set|breakpoint command add|DONE|script lldb|device process attach|process continue))' "$DS/log"; }
+
+: > "$DS/log"; out=$(pl launch "$U" com.example.app); rc=$?
+want="probe
+launch-stopped
+lldb: device select $U
+lldb: breakpoint set --func-regex '^NOTIFY_DEBUGGER_ABOUT_RX_PAGES\$'
+lldb: breakpoint command add --script-type python 1
+lldb: DONE
+lldb: script lldb.debugger.SetAsync(False)
+lldb: device process attach --pid 833
+lldb: process continue"
+[ "$rc" = 0 ] && [ "$(order)" = "$want" ] \
+  && ok "a debug build: probe, launch stopped, breakpoint and script, attach, then continue" \
+  || no "a debug build: probe, launch stopped, breakpoint and script, attach, then continue" "rc=$rc: $out / $(order)"
+grep -q 'Process must be launched' "$DS/rd/dbg-$U/lldb.log" \
+  && no "continue waits for lldb to report the stop" "continue was sent before the stop" \
+  || ok "continue waits for lldb to report the stop"
+scr=$(sed -n '/^lldb: breakpoint command add/,/^lldb: DONE/p' "$DS/log")
+grep -qF "data[0:8] = b'IHELPED!'" <<< "$scr" && grep -qF 'WriteMemory(base, data, error)' <<< "$scr" \
+  && grep -qx 'lldb: return False' <<< "$scr" \
+  && ok "the breakpoint script is lldb.dart's: it writes IHELPED! into the page and returns False" \
+  || no "the breakpoint script is lldb.dart's: it writes IHELPED! into the page and returns False" "$scr"
+lp=$(cat "$DS/rd/dbg-$U/lldb.pid" 2>/dev/null)
+[ -n "$lp" ] && kill -0 "$lp" 2>/dev/null && ok "lldb stays attached after launch returns" \
+  || no "lldb stays attached after launch returns" "lldb pid '$lp' is not running"
+grep -q "^file:///private/var/containers/Bundle/Application/A/Runner.app/ 1.0 7 debug$" "$DS/rd/dbg-$U/mode.com.example.app" \
+  && ok "the probe's answer is kept per install" || no "the probe's answer is kept per install" "$(cat "$DS/rd/dbg-$U/mode.com.example.app" 2>&1)"
+
+: > "$DS/log"; out=$(pl launch "$U" com.example.app); rc=$?
+[ "$rc" = 0 ] && ! grep -qx probe "$DS/log" && [ "$(head -1 "$DS/log")" = terminate ] \
+  && [ "$(grep -c '^launch-stopped$' "$DS/log")" = 1 ] && ! kill -0 "$lp" 2>/dev/null \
+  && ok "a second launch asks nothing, and ends the previous lldb session first" \
+  || no "a second launch asks nothing, and ends the previous lldb session first" "rc=$rc: $out / $(cat "$DS/log")"
+lp=$(cat "$DS/rd/dbg-$U/lldb.pid" 2>/dev/null); hp=$(cat "$DS/rd/dbg-$U/holder.pid" 2>/dev/null)
+
+: > "$DS/log"; pl kill "$U" com.other.app >/dev/null; rc=$?
+[ "$rc" = 2 ] && kill -0 "$lp" 2>/dev/null && ok "kill for another app leaves the session and exits 2" \
+  || no "kill for another app leaves the session and exits 2" "rc=$rc"
+: > "$DS/log"; out=$(pl kill "$U" com.example.app); rc=$?
+sleep 0.3
+[ "$rc" = 0 ] && [ "$(cat "$DS/log")" = terminate ] \
+  && ! kill -0 "$lp" 2>/dev/null && ! kill -0 "$hp" 2>/dev/null \
+  && ok "kill sends the app SIGKILL through devicectl, then stops lldb and the fifo's holder" \
+  || no "kill sends the app SIGKILL through devicectl, then stops lldb and the fifo's holder" "rc=$rc: $out / $(cat "$DS/log")"
+pl kill "$U" com.example.app >/dev/null; rc=$?
+[ "$rc" = 2 ] && ok "kill with no lldb session exits 2, for the driver to stop the app" \
+  || no "kill with no lldb session exits 2, for the driver to stop the app" "rc=$rc"
+
+: > "$DS/log"; out=$(APP_URL=file:///private/var/containers/Bundle/Application/B/Runner.app/ PROBE=plain pl launch "$U" com.example.app); rc=$?
+[ "$rc" = 2 ] && grep -qx probe "$DS/log" && ! grep -q 'launch-stopped\|^lldb' "$DS/log" \
+  && ok "a new install is asked again, and a build that does not refuse exits 2 with no lldb" \
+  || no "a new install is asked again, and a build that does not refuse exits 2 with no lldb" "rc=$rc: $out / $(cat "$DS/log")"
+: > "$DS/log"; APP_URL=file:///private/var/containers/Bundle/Application/B/Runner.app/ pl launch "$U" com.example.app >/dev/null; rc=$?
+[ "$rc" = 2 ] && [ ! -s "$DS/log" ] && ok "and that answer is kept too" || no "and that answer is kept too" "rc=$rc: $(cat "$DS/log")"
+
+: > "$DS/log"; out=$(LLDB_FAIL=attach pl launch "$U" com.example.app); rc=$?
+sleep 0.3
+lp=$(cat "$DS/rd/dbg-$U/lldb.pid" 2>/dev/null)
+[ "$rc" = 1 ] && grep -q 'error: attach failed: lost connection' <<< "$out" && [ -z "$lp" ] \
+  && ! grep -qx 'lldb: process continue' "$DS/log" \
+  && ok "an lldb error ends the launch, names the line, and stops lldb" \
+  || no "an lldb error ends the launch, names the line, and stops lldb" "rc=$rc lldb=$lp: $out"
+out=$(NOT_INSTALLED=1 pl launch "$U" com.example.app); rc=$?
+[ "$rc" = 1 ] && grep -q 'com.example.app is not installed on' <<< "$out" \
+  && ok "launch of an app that is not installed says so" || no "launch of an app that is not installed says so" "rc=$rc: $out"
+for _m in ios android; do
+  sh "$RS/$_m/platform.sh" launch x y >/dev/null 2>&1; _a=$?
+  sh "$RS/$_m/platform.sh" kill x y >/dev/null 2>&1; _b=$?
+  [ "$_a$_b" = 22 ] && ok "runners/$_m launch and kill exit 2, so the driver launches" \
+    || no "runners/$_m launch and kill exit 2, so the driver launches" "launch=$_a kill=$_b"
+done
+sh "$RS/ios-device/platform.sh" raw-tools | grep -qx lldb && ok "lldb is one of ios-device's raw tools, for the journey lock" \
+  || no "lldb is one of ios-device's raw tools, for the journey lock" "missing"
+
+# driver.sh asks the module first: 0 is launched (no /launchApp), 2 is the
+# driver's launch, anything else fails without one.
+LBIN="$TMP/lbin196"; rm -rf "$LBIN"; cp -r "$DBIN" "$LBIN"
+cat >> "$LBIN/lib.sh" <<'LLIB'
+_dev(){ printf '%s' "$DEV"; }
+PLATFORM_SH=/stub/platform.sh
+_ssh(){ echo "$1" >> "$SSH_LOG"; case "$1" in *" launch "*|*" kill "*) echo "module said"; return "${MOD_RC:-0}" ;; esac; }
+LLIB
+# Its own curl stub: an earlier test replaced $TMP/stub/curl with one that
+# answers 200 to everything and logs nothing.
+mkdir -p "$TMP/stub196"
+cat > "$TMP/stub196/curl" <<'CURL196'
+#!/usr/bin/env bash
+for a in "$@"; do case "$a" in http*) url=$a ;; esac; done
+echo "$url" >> "$CURL_LOG"
+case "$url" in
+  */status)         printf '200' ;;
+  */isScreenStatic) printf '{"isScreenStatic":true}' ;;
+  */deviceInfo)     printf '{"widthPoints":402,"heightPoints":874}' ;;
+  */viewHierarchy)  cat "$FIXTURE" ;;
+  */keyboard)       printf '{"isKeyboardVisible":false}' ;;
+  *)                printf '{}' ;;
+esac
+CURL196
+chmod +x "$TMP/stub196/curl"
+ldrv(){ PATH="$TMP/stub196:$PATH" CURL_LOG="$TMP/curl.log" SSH_LOG="$TMP/ssh196.log" SETTLE=1 \
+        FIXTURE="$FIX/iphone-portrait-keyboard-up.json" bash "$LBIN/driver.sh" "$@" 2>&1; }
+for _v in launch kill; do
+  case $_v in launch) _r=launchApp ;; kill) _r=terminateApp ;; esac
+  : > "$TMP/curl.log"; : > "$TMP/ssh196.log"; out=$(MOD_RC=0 ldrv $_v); rc=$?
+  [ "$rc" = 0 ] && grep -q "sh '/stub/platform.sh' $_v 'stub' 'test.app'" "$TMP/ssh196.log" && ! grep -q "/$_r" "$TMP/curl.log" \
+    && ok "driver.sh $_v: the module did it, so no /$_r" || no "driver.sh $_v: the module did it, so no /$_r" "rc=$rc: $out / $(cat "$TMP/ssh196.log")"
+  : > "$TMP/curl.log"; out=$(MOD_RC=2 ldrv $_v); rc=$?
+  [ "$rc" = 0 ] && grep -q "/$_r" "$TMP/curl.log" \
+    && ok "driver.sh $_v: exit 2 from the module goes to /$_r" || no "driver.sh $_v: exit 2 from the module goes to /$_r" "rc=$rc: $out"
+  : > "$TMP/curl.log"; out=$(MOD_RC=1 ldrv $_v); rc=$?
+  [ "$rc" != 0 ] && ! grep -q "/$_r" "$TMP/curl.log" && grep -q "module said" <<< "$out" \
+    && ok "driver.sh $_v: a module failure fails, with its words, and no /$_r" || no "driver.sh $_v: a module failure fails, with its words, and no /$_r" "rc=$rc: $out"
+done
+printf 'kill\nlaunch\n' > "$TMP/l196.journey"
+: > "$TMP/curl.log"; : > "$TMP/ssh196.log"; out=$(MOD_RC=0 ldrv script "$TMP/l196.journey"); rc=$?
+[ "$rc" = 0 ] && [ "$(grep -c "platform.sh' \(kill\|launch\) " "$TMP/ssh196.log")" = 2 ] && ! grep -q '/launchApp\|/terminateApp' "$TMP/curl.log" \
+  && ok "the journey verbs kill and launch go to the module too" || no "the journey verbs kill and launch go to the module too" "rc=$rc: $out / $(cat "$TMP/ssh196.log")"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

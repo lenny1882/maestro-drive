@@ -364,6 +364,29 @@ _gone() { case "$1" in *"Bad Gateway"*|*"502 Bad Gateway"*) return 0 ;; esac; re
 # exit status was echo's: a failed _post exited 0 (item 165). Keep the status.
 _echo_rc() { local r=$?; echo; return $r; }
 
+# Launch and stop go to the platform module first (BACKLOG item 196): a debug
+# build on an iOS 17+ phone runs only under lldb, and runners/ios-device
+# launches it that way. Exit 2 from the module means "launch it through the
+# driver", which every other build and platform does.
+_applaunch() {  # _applaunch [app-id]
+  local id=${1:-$APP_ID} out rc
+  out=$(TMO=120 _ssh "RDIR='$RDIR' sh '$PLATFORM_SH' launch '$(_dev)' '$id'" </dev/null 2>&1); rc=$?
+  case "$rc" in
+    0) [ -n "$out" ] && echo "$out" >&2; return 0 ;;
+    2) _post launchApp "{\"bundleId\":\"$id\"}" ;;
+    *) echo "$out" >&2; echo "driver: the ${PLATFORM:-ios} module could not launch $id (exit $rc)" >&2; return 1 ;;
+  esac
+}
+_appkill() {  # _appkill [app-id]
+  local id=${1:-$APP_ID} out rc
+  out=$(_ssh "RDIR='$RDIR' sh '$PLATFORM_SH' kill '$(_dev)' '$id'" </dev/null 2>&1); rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    2) _post terminateApp "{\"appId\":\"$id\"}" ;;
+    *) echo "$out" >&2; echo "driver: the ${PLATFORM:-ios} module could not stop $id (exit $rc)" >&2; return 1 ;;
+  esac
+}
+
 _post() {  # _post <route> <json>
   _start || return 1
   local out
@@ -1164,8 +1187,8 @@ _journey() {  # _journey <file> <depth>
                   _expect_cmd "${a[1]}" "${a[2]:-30}" || rc=$? ;;
       settle)     _settle "${a[1]:-10}" || rc=$? ;;
       wait)       sleep "${a[1]}" ;;
-      launch)     _post launchApp "{\"bundleId\":\"${a[1]:-$APP_ID}\"}" >/dev/null && _settle 30 || rc=$? ;;
-      kill)       _post terminateApp "{\"appId\":\"${a[1]:-$APP_ID}\"}" >/dev/null || rc=$? ;;
+      launch)     _applaunch "${a[1]:-}" >/dev/null && _settle 30 || rc=$? ;;
+      kill)       _appkill "${a[1]:-}" >/dev/null || rc=$? ;;
       log)        echo "  ${a[*]:1}" ;;
       include)    _journey "$(_include_path "$file" "${a[1]}")" "$((depth + 1))" || rc=$? ;;
       include-if) [ "${#a[@]}" -ge 3 ] || { echo "journey: $file:$n — include-if needs a pattern and a file" >&2; return 2; }
@@ -1294,8 +1317,8 @@ except Exception: print("")')
             _post swipeV2 "{\"appId\":\"$APP_ID\",\"startX\":$2,\"startY\":$3,\"endX\":$4,\"endY\":$5,\"duration\":${6:-0.4},$_appids}"; _echo_rc ;;
   orient)   # camelCase on the wire; PORTRAIT / LANDSCAPE_LEFT are rejected
             _post setOrientation "{\"orientation\":\"${2:?portrait|landscapeLeft|landscapeRight|upsideDown}\"}"; _echo_rc ;;
-  launch)   _post launchApp "{\"bundleId\":\"${2:-$APP_ID}\"}"; _echo_rc ;;
-  kill)     _post terminateApp "{\"appId\":\"${2:-$APP_ID}\"}"; _echo_rc ;;
+  launch)   _applaunch "${2:-}"; _echo_rc ;;
+  kill)     _appkill "${2:-}"; _echo_rc ;;
   find)     shift; _ensure_screen || exit 1
             pat=${1:?usage: $0 find <pattern> [--explain]}; shift
             _hier | python3 "$HERE/resolve.py" "$pat" \

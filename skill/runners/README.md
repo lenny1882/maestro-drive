@@ -135,6 +135,8 @@ One executable, `runners/<name>/platform.sh`. All of it runs on the Mac except
 | `locked <id>` | 0 locked, 1 not, 2 the question does not apply | the `devicectl lockState` check in `bin/driver.sh` |
 | `last-used` | `<id>\|<yyyymmdd>\|<human>\|<today>` per booted device, in one call, for `rig reap` | the CoreSimulator container walk in `bin/drivers.sh` |
 | `capture-cmd <id>` | the command line for the wall's per-device capture process | `simulator-server ios --id <udid>` in `remote/wall.py` |
+| `launch <id> <app-id>` | launch the app where the driver cannot; exit 2 means "launch it through the driver", which `bin/driver.sh` then does. ios-device launches a debug build on a phone under lldb (item 196); every other module exits 2 | `POST /launchApp` in `bin/driver.sh` |
+| `kill <id> <app-id>` | stop an app `launch` started; exit 2 means "stop it through the driver" | `POST /terminateApp` in `bin/driver.sh` |
 | `raw-tools` | the commands this platform's install and device tooling runs, one per line; the journey lock refuses a Bash call naming any of them while the session is locked | the `xcrun`, `simctl`, `adb` and the rest in `hooks/journey-lock.py`'s fixed list (BACKLOG item 189) |
 
 `driver-up` and `driver-scan` are the two that carry the most iOS in them —
