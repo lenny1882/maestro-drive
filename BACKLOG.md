@@ -620,6 +620,17 @@ refusal no longer tells the reader about `LABEL_GUARD=off`, and says to tell the
 switch; the `PreToolUse` hook for a hand-launched `flutter run` is covered by item 183's dispatcher; the
 `start.sh` call is the hot-reload skill's.
 
+**3 Dec 2026: the "live session" half.** The guard refused any label from today, so a label left by a session
+that had ended stopped every other session until the user cleared it: `cyan · 776bb15`'s label from 16:57 held
+hz's iPhone 11 against the item 193 sweep at 23:00, and `LABEL_GUARD=off` was refused by the auto-mode
+classifier in two sessions. A label from today now holds the device only while its session is live: a session
+on this machine whose id starts with the label's is running (a file in `~/.claude/sessions`, `MD_SESSIONS_DIR`),
+the device has a live driver, or the label is younger than `LABEL_STALE_AFTER` (1 h, the wall's threshold, which
+covers a session on another machine). A label that is none of those is taken, and the guard says so. The Mac-side
+age read tries GNU `stat -c` before BSD `stat -f`, since GNU's `-f` succeeds with the file system's status. Five
+tests, which failed before. `_label_default`'s age read has the BSD-first order still; it matters only under
+`TRANSPORT=local` on Linux.
+
 ## 113. The ssh transport only reaches a Mac; a remote Linux box with an Android emulator cannot be driven — **OPEN**
 
 **What.** The Android runner works on the machine running the skill (items 94,

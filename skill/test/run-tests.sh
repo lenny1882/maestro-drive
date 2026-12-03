@@ -5758,7 +5758,7 @@ echo "_label_guard refuses a device another session labelled today (item 112)"
 LG="$TMP/lg"; mkdir -p "$LG/labels"
 lg() {  # lg <udid> [env...] -- run _label_guard as session "blue · aaaaaaa"
   local u=$1; shift
-  env "$@" TRANSPORT=local APP_ID=x MAESTRO_DRIVE_CONF=/dev/null RDIR="$LG" \
+  env MD_SESSIONS_DIR="$LG/sessions" "$@" TRANSPORT=local APP_ID=x MAESTRO_DRIVE_CONF=/dev/null RDIR="$LG" \
     CLAUDE_SESSION_COLOUR=blue CLAUDE_CODE_SESSION_ID=aaaaaaa1111 bash -c '
     . '"$REPO"'/bin/lib.sh 2>/dev/null; RDIR="'"$LG"'"; _label_guard "$1"' _ "$u" 2>&1
 }
@@ -5779,6 +5779,42 @@ out=$(lg NONE); rc=$?
 [ "$rc" = 0 ] && ok "an unlabelled device lets it through" || no "an unlabelled device lets it through" "rc=$rc: $out"
 out=$(lg PEER LABEL_GUARD=off); rc=$?
 [ "$rc" = 0 ] && ok "LABEL_GUARD=off overrides it" || no "LABEL_GUARD=off overrides it" "rc=$rc: $out"
+
+# A label from today holds the device only while its session is live: running
+# on this machine, driving the device, or labelled within the hour. One that is
+# none of those was left by a session that has gone, and stopped every session
+# until the user cleared it by hand (3 Dec 2026, cyan · 776bb15 on the iPhone 11).
+mkdir -p "$LG/sessions" "$LG/mods/stubp"
+printf '#!/bin/sh\n[ "$1" = driver-scan ] && [ -n "${STUB_DRIVER:-}" ] && echo "$STUB_DRIVER 22090 4242"\nexit 0\n' \
+  > "$LG/mods/stubp/platform.sh"
+STALE=STALE0000; cp "$LG/labels/PEER" "$LG/labels/$STALE"
+if [ "$(date -d '2 hours ago' +%Y-%m-%d)" = "$(date +%Y-%m-%d)" ]; then
+  touch -d '2 hours ago' "$LG/labels/$STALE"
+  out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp); rc=$?
+  [ "$rc" = 0 ] && grep -q "carries a label from cyan · d978fd3.*taking the device" <<< "$out" \
+    && ok "a peer's label from today, 2 h old, with no running session and no driver, is taken and said so" \
+    || no "a peer's label from today, 2 h old, with no running session and no driver, is taken and said so" "rc=$rc: $out"
+  printf '{"pid":1,"sessionId":"d978fd3e-0000-4000-8000-000000000000","status":"idle"}\n' > "$LG/sessions/1.json"
+  out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp); rc=$?
+  [ "$rc" = 1 ] && grep -q 'its session is running on this machine' <<< "$out" \
+    && ok "the same label refuses while its session is running on this machine" \
+    || no "the same label refuses while its session is running on this machine" "rc=$rc: $out"
+  rm -f "$LG/sessions/1.json"
+  out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp STUB_DRIVER=$STALE); rc=$?
+  [ "$rc" = 1 ] && grep -q 'live driver, on port 22090' <<< "$out" \
+    && ok "the same label refuses while the device has a live driver" \
+    || no "the same label refuses while the device has a live driver" "rc=$rc: $out"
+  out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp LABEL_STALE_AFTER=99999); rc=$?
+  [ "$rc" = 1 ] && grep -q 'min ago' <<< "$out" \
+    && ok "the same label refuses while it is younger than LABEL_STALE_AFTER" \
+    || no "the same label refuses while it is younger than LABEL_STALE_AFTER" "rc=$rc: $out"
+else
+  ok "stale-label tests skipped: two hours ago was yesterday"
+fi
+out=$(lg PEER RMODS="$LG/mods" PLATFORM=stubp); rc=$?
+[ "$rc" = 1 ] && grep -q 'min ago' <<< "$out" \
+  && ok "a peer's label written just now refuses, with no session or driver seen" \
+  || no "a peer's label written just now refuses, with no session or driver seen" "rc=$rc: $out"
 
 # And the two launch paths item 112 names call it before doing anything.
 LGU=11111111-2222-3333-4444-555555555555

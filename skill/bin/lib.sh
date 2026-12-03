@@ -497,38 +497,75 @@ _label_by() {
   fi
 }
 
-# Refuse a launch onto a device another session has labelled today (item 112).
-# A second session running `flutter run` onto a device this one was driving
-# terminates the app under it and installs another branch's build, and the
-# first symptom is the tree turning into the home screen mid-journey.
+# Refuse a launch onto a device another live session has labelled today (item
+# 112). A second session running `flutter run` onto a device this one was
+# driving terminates the app under it and installs another branch's build, and
+# the first symptom is the tree turning into the home screen mid-journey.
 #
 # The label is the wall's: $RDIR/labels/<udid>, whose by= line is _label_by of
-# the session that named it. "Live" is "written today", the wall's own rule for
-# a name and the one rig reap uses for a boot (item 67, piece 4): a session can
-# hold a device all day with no driver up, so a live driver is not the test,
-# and a label from a previous day belongs to work that has ended.
+# the session that named it. A label from a previous day belongs to work that
+# has ended (the wall's rule for a name, and rig reap's for a boot, item 67).
+# A label from today holds the device while its session is live, which is any
+# one of:
+#
+#   * a session on this machine whose id starts with the label's is running:
+#     Claude Code keeps a file per running session in ~/.claude/sessions
+#     (MD_SESSIONS_DIR), naming its id, and removes it when the session ends;
+#   * the device has a live driver (the platform's driver-scan);
+#   * the label was written less than $LABEL_STALE_AFTER ago (1 h), the wall's
+#     own threshold. This covers a session on another machine, which the first
+#     test cannot see, for as long as the wall would show its tile as live.
+#
+# A label from today that meets none of them was left by a session that has
+# gone: nothing clears a label at session end. The guard says so and lets the
+# launch through, and the launch relabels the device. Until 3 Dec 2026 any label
+# from today refused, so a stale one stopped every session until the user
+# cleared it by hand.
 #
 # Prints the refusal on stderr and returns 1; returns 0 on no label, an
-# unreadable one, our own, or one from a previous day. LABEL_GUARD=off skips it;
-# the refusal no longer advertises that, because the session reading it is the
-# one it exists to stop (enforcement, BACKLOG item 185 decides the user-only
-# switch that replaces it). Callable by a
+# unreadable one, our own, one from a previous day, or a stale one.
+# LABEL_GUARD=off skips it; the refusal does not advertise that, because the
+# session reading it is the one it exists to stop (item 185). Callable by a
 # dependent that sources this file: flutter-hot-reload-mac 2.0's start.sh calls
 # it before launching.
+: "${LABEL_STALE_AFTER:=3600}"
+
+_label_session_live() {  # _label_session_live <by>: 0 when its session runs here
+  local id=${1##* } d=${MD_SESSIONS_DIR:-$HOME/.claude/sessions}
+  # Only a session id can be looked up; a colour alone or user@host cannot.
+  case "$id" in ""|*[!0-9a-f]*) return 1 ;; esac
+  grep -qs "\"sessionId\":\"$id" "$d"/*.json
+}
+
 _label_guard() {  # _label_guard <udid>
-  local udid=${1:?_label_guard <udid>} mine row day today by name
+  local udid=${1:?_label_guard <udid>} mine row day today by name age drv why
   [ "${LABEL_GUARD:-on}" = off ] && return 0
   mine=$(_label_by)
-  # One round trip: the label's date, the Mac's date, and the two lines. The
-  # Mac's date, not this machine's, because the label's mtime is the Mac's.
+  # One round trip: the label's date and age, the Mac's date, and the two
+  # lines. The Mac's clock, not this machine's, because the label's mtime is the
+  # Mac's. GNU stat first: its -f is the file system's status, which succeeds
+  # with several lines and no %m, while BSD stat refuses -c and falls through.
   row=$(_ssh "L='$RDIR/labels/$udid'; [ -s \"\$L\" ] || exit 0
-printf '%s|%s|%s|%s\n' \"\$(date -r \"\$L\" +%Y-%m-%d 2>/dev/null)\" \"\$(date +%Y-%m-%d)\" \\
-  \"\$(sed -n 's/^by=//p' \"\$L\" | head -1)\" \"\$(sed -n 's/^name=//p' \"\$L\" | head -1)\"" 2>/dev/null) || return 0
+M=\$(stat -c %Y \"\$L\" 2>/dev/null || stat -f %m \"\$L\" 2>/dev/null || date +%s)
+printf '%s|%s|%s|%s|%s\n' \"\$(date -r \"\$L\" +%Y-%m-%d 2>/dev/null)\" \"\$(date +%Y-%m-%d)\" \\
+  \"\$(sed -n 's/^by=//p' \"\$L\" | head -1)\" \"\$(sed -n 's/^name=//p' \"\$L\" | head -1)\" \\
+  \"\$(( \$(date +%s) - M ))\"" 2>/dev/null) || return 0
   [ -n "$row" ] || return 0
-  IFS='|' read -r day today by name <<< "$row"
+  IFS='|' read -r day today by name age <<< "$row"
   [ -n "$by" ] && [ "$by" != "$mine" ] || return 0
   [ -n "$day" ] && [ "$day" = "$today" ] || return 0
-  echo "$udid is labelled by another session today: $by${name:+ (named $name)}." >&2
+  # The driver is asked for only here, a second round trip, when a peer's label
+  # from today is not otherwise known to be live.
+  _label_session_live "$by" ||
+    drv=$(_ssh "sh '$PLATFORM_SH' driver-scan" 2>/dev/null | awk -v d="$udid" '$1==d{print $2; exit}')
+  if _label_session_live "$by"; then why="its session is running on this machine"
+  elif [ -n "$drv" ]; then why="the device has a live driver, on port $drv"
+  elif [ "${age:-0}" -lt "$LABEL_STALE_AFTER" ] 2>/dev/null; then why="it was written $(( ${age:-0} / 60 )) min ago"
+  else
+    echo "$udid carries a label from $by${name:+ (named $name)}, $(( age / 3600 )) h old, whose session is not running here and which has no driver: taking the device." >&2
+    return 0
+  fi
+  echo "$udid is labelled by another session today: $by${name:+ (named $name)}; $why." >&2
   echo "  Launching onto it, relabelling it or clearing its label takes it from that" >&2
   echo "  session. Use a device this session booted, or tell the user which session" >&2
   echo "  holds this one. Do not take it." >&2
