@@ -4413,3 +4413,37 @@ refusal fail against the previous code.
 Changed from the to-do: the user's note (branch, commit, flavour) is shown back, not checked, because
 the installed bundle does not carry its commit unless `BUILD_MARKER` is set. The `build.sh` half moved
 to item 187.
+
+## 189. The journey lock names iOS, Flutter and Android tools itself, and none of React Native's — **DONE, 3 Dec 2026**
+
+**What.** Item 181's `hooks/journey-lock.py` refused a Bash call naming `xcrun`, `simctl`, `xcodebuild`,
+`flutter`, `adb`, `emulator` or `idb` while the session was locked, from a fixed list in the generic hook. A
+React Native session locked after a failed journey could still run `npx react-native`, `expo`, `metro`,
+`gradlew` or `pod`.
+
+**Why.** Framework and platform tools belong to their runner modules (`runners/README.md`); a list in generic
+code covers only the modules someone remembered.
+
+**Done.** A `raw-tools` verb on both axes (`runners/README.md`, both tables; both `TEMPLATE` files exit 2).
+Flutter: `flutter fvm dart`. React Native: `react-native expo metro npx yarn npm pnpm bun watchman`. iOS:
+`xcrun simctl xcodebuild idb pod`. iOS device: `xcrun devicectl xcodebuild idevicesyslog ideviceinstaller
+idevice_id iproxy ios-deploy pod`. Android: `adb emulator avdmanager sdkmanager gradle gradlew`. The hook keeps
+only the toolkit's own scripts, `ssh`, `scp`, `rsync`, `maestro`, `pkill` and `killall`, and once a session is
+locked reads every installed module's `raw-tools`, not only the project's configured one.
+`reference/setup.md` lists them. Tests, failing before: `npx react-native run-ios`, `npx expo start`,
+`./gradlew installDebug` and `pod install` refused while locked; the hook source names no framework or
+platform tool; each module answers `raw-tools`.
+
+## 190. On Android, the build gate does not notice a reinstall — **DONE, 3 Dec 2026**
+
+**What.** `runners/android/platform.sh installed-info` printed `dumpsys`'s `lastUpdateTime` as `when=`, a key
+the contract does not have. Item 182's `buildgate.py` reads the contract's `epoch`, so on Android its
+fingerprint was version and build only, and a reinstall of the same version and build passed the gate.
+
+**Why.** The gate exists to stop journeys running on a build the user did not confirm.
+
+**Done.** `installed-info` prints `epoch=` (seconds, parsed with GNU `date -d`, or BSD `date -j -f` on a Mac)
+and no other key outside the contract. Tests, failing before: the output holds only `version`, `build`,
+`epoch` and `container` keys, with a numeric `epoch`; `buildgate.py check` exits 6 for a reinstall with the
+same version and build.
+

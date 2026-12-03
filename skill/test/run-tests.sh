@@ -2723,6 +2723,31 @@ out=$(EMULATOR="$AS/stub/emulator" RDIR="$AS" BOOT_TMO=3 PATH="$AS/stub:$PATH" \
   && ok "android boot that never completes fails naming the serial, not success" \
   || no "android boot that never completes fails naming the serial, not success" "rc=$rc out=$out $(cat "$AS/boot.err")"
 
+# installed-info follows the contract's keys (BACKLOG item 190). dumpsys's
+# lastUpdateTime comes back as `epoch`, the key buildgate.py reads, so a
+# reinstall of the same version and build changes the fingerprint on Android
+# as it does on a simulator.
+AI="$TMP/a190"; mkdir -p "$AI/stub"
+cat > "$AI/stub/adb" <<'EOF'
+#!/bin/sh
+cat <<D
+    versionCode=100 minSdk=24 targetSdk=34
+    versionName=3.0.6-dev
+    lastUpdateTime=${STUB_WHEN:-2026-04-02 16:55:14}
+D
+EOF
+chmod +x "$AI/stub/adb"
+ai=$(PATH="$AI/stub:$PATH" sh "$RS/android/platform.sh" installed-info emulator-5554 com.example.app 2>&1)
+{ grep -qE '^epoch=[0-9]+$' <<< "$ai" && grep -qx 'version=3.0.6-dev' <<< "$ai" && grep -qx 'build=100' <<< "$ai" \
+  && ! grep -qv -E '^(version|build|epoch|container)=' <<< "$ai"; } \
+  && ok "android installed-info prints only the contract's keys, with lastUpdateTime as epoch" \
+  || no "android installed-info prints only the contract's keys, with lastUpdateTime as epoch" "got: $ai"
+HOME="$AI/home" python3 "$REPO/bin/buildgate.py" confirm com.example.app emulator-5554 x <<< "$ai" >/dev/null 2>&1
+ai2=$(STUB_WHEN='2026-04-03 09:00:00' PATH="$AI/stub:$PATH" sh "$RS/android/platform.sh" installed-info emulator-5554 com.example.app 2>&1)
+HOME="$AI/home" python3 "$REPO/bin/buildgate.py" check com.example.app emulator-5554 <<< "$ai2" >/dev/null 2>&1; rc=$?
+[ "$rc" = 6 ] && ok "the build gate refuses an Android reinstall of the same version and build" \
+  || no "the build gate refuses an Android reinstall of the same version and build" "rc=$rc"
+
 # ios and ios-device are exact complements: every device id belongs to one of
 # them and never to both, which is what lets a caller pick without knowing
 # which kind of device it holds.
@@ -5810,6 +5835,22 @@ done
 for c in "$D tree" "$D find '^SUBMIT\$' --explain" "$D nodes | head" "$D shot /x.png" "git status" \
          "cat ~/.claude/skills/maestro-drive/reference/journeys.md"; do
   [ "$(lpre s-fail Bash "$c")" = 0 ] && ok "locked: still allowed: $c" || no "locked: still allowed: $c" "refused"
+done
+# The lock's tool list (BACKLOG item 189): each runner module names its own
+# build and device tools with `raw-tools`, and the hook reads every module, so
+# a React Native or Android session's tools are refused like Flutter's and iOS's.
+for c in "npx react-native run-ios" "npx expo start" "cd android && ./gradlew installDebug" \
+         "adb install app.apk" "flutter run -d x" "xcrun simctl boot x" "pod install"; do
+  [ "$(lpre s-fail Bash "$c")" = 2 ] && ok "locked: refused: $c" || no "locked: refused: $c" "passed"
+done
+grep -nE "LOCKED_BASH|^    r\"" "$REPO/hooks/journey-lock.py" \
+  | grep -qiE 'flutter|xcrun|simctl|xcodebuild|adb|emulator|idb|gradle|expo' \
+  && no "the lock hook names no framework or platform tool itself" "$(grep -n 'xcrun' "$REPO/hooks/journey-lock.py")" \
+  || ok "the lock hook names no framework or platform tool itself"
+for m in "$REPO"/runners/*/framework.sh "$REPO"/runners/*/platform.sh; do
+  case "$m" in */TEMPLATE/*) continue ;; esac
+  t=$(sh "$m" raw-tools 2>/dev/null); rc=$?
+  [ "$rc" = 0 ] && [ -n "$t" ] && ok "raw-tools answers: ${m#$REPO/}" || no "raw-tools answers: ${m#$REPO/}" "rc=$rc"
 done
 lmcp(){ # lmcp <session> <tool> <json-input>
   printf '{"session_id":"%s","cwd":"/p","tool_name":"%s","tool_input":%s}' "$1" "$2" "$3" \

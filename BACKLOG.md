@@ -29,6 +29,7 @@
 - **166.** `scrollto` reported not found while the matching chips were on screen.
 - **183.** Any session can run any shell command on the Mac.
 - **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
+- **188.** `resolve.py` applies item 178's Flutter rule to every app.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
@@ -36,11 +37,12 @@ in). In order of work:
 1. **185** (done): permission rules keep Claude's file tools off the lock and confirmation folder.
 2. **100**'s direction (decided 3 Dec 2026): kept runs replay as Maestro flows; a framework verb
    sends apps whose frames need correcting (Flutter below 3.49) to journeys. 180 and 181 apply to
-   both formats.
+   both formats. **188** is built with it.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
-4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done), **182** (build
-   gate, done), **187** (build.sh and commit check).
+4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done; its tool list
+   moved into the runner modules by **189**, done), **182** (build gate, done; Android fixed by **190**,
+   done), **187** (build.sh and commit check).
 5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
 7. **184** (hook fixes, done) and **186** (`SKILL.md`, done).
@@ -49,7 +51,7 @@ Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried aga
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
 skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass on 2.12.1.
 
-Next item number: 188.
+Next item number: 191.
 
 Finished items are in `BACKLOG-DONE.md`.
 
@@ -782,8 +784,14 @@ run from a shell in `skill/` did not reproduce it, so the cause is not confirmed
 
 **Why.** A failure nobody can explain gets rerun until it passes.
 
-**To do.** Catch it again and see what is under `skill/` at the time. If that is the cause, build the
-test's tarball from tracked files, as the release does.
+**Cause confirmed, 3 Dec 2026.** Caught again: the same two tests failed, and the log has thirteen
+`tar: skill/.claude/...: Cannot mknod` lines. That session's shell had changed directory into `skill/`
+earlier, so the sandbox mounted its placeholder dotfiles (`.claude/`, `.bashrc` and the rest) under
+`skill/`, and the test's `tar` of the payload copied them into the install. Rerun from a shell whose
+working directory was the repo root: 166 passed, no `mknod` lines.
+
+**To do.** Build the test's tarball from tracked files (`git ls-files` over the payload), as the release's
+`git archive` does, so files under `skill/` that git does not track never reach the install.
 
 ## 156. `framework.sh` on the item 87 branch says it has never been run — **OPEN, raised 5 Nov 2026**
 
@@ -932,4 +940,23 @@ to drive it until the user confirms.
 build, by a command of theirs that writes under `~/.local/state/maestro-drive/`. Where `BUILD_MARKER` is
 set, `confirm-build.sh` records the marker's commit and the gate checks it. Tests: build refused with no
 confirmation and with one for another commit; gate refuses a marker commit that differs.
+
+## 188. `resolve.py` applies item 178's Flutter rule to every app — **OPEN, raised 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2): built with item 100.**
+
+**What.** Item 178 added two rules to `skill/bin/resolve.py` for Flutter's 1/3-scale frames. `refute_marker`
+now skips any sibling whose frame is the whole screen at the origin (`is_whole_screen`), and `walk` ignores an
+identity marker inside a scaled space when its contents fit that space (`keeps_inherited_scale`). The second
+only acts inside a scaled space, which only Flutter's 1/3 marker creates. The first acts on every app: in a
+React Native or native app, a false marker beside a full-screen sibling is now accepted, and every node after
+it resolves to a scaled point.
+
+**Why.** `resolve.py` is in the generic half (`runners/README.md`, "What does not move"); a correction for one
+framework's misreported frames applies only where that framework says it is needed.
+
+**To do.** With item 100's framework verb: `resolve.py` takes whether frame correction applies (from
+`framework.sh`, Flutter below 3.49 answering yes) and runs both item 178 rules only when it does. Tests: a
+fixture with a full-screen sibling beside a screen-divided-by-k node refutes the marker when correction is
+off and keeps it when on; the item 178 fixtures pass with correction on.
 

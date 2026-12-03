@@ -189,6 +189,17 @@ prefs-prefix)
   exit 0
   ;;
 
+# --- raw-tools ---------------------------------------------------------------
+# The commands this module's own work runs underneath the toolkit, one per line:
+# its build tool, device tools and package managers. Runs anywhere and reads
+# nothing. hooks/journey-lock.py refuses a Bash call naming any of them while a
+# failed journey has the session locked, so a session cannot build or launch
+# round the lock with this module's tools (BACKLOG item 189).
+raw-tools)
+  printf '%s\n' react-native expo metro npx yarn npm pnpm bun watchman
+  exit 0
+  ;;
+
 *)
   echo "runners/react-native: unknown verb '${VERB:-(none)}'" >&2
   exit 2

@@ -202,6 +202,17 @@ capture-cmd)
   exit 2
   ;;
 
+# --- raw-tools ---------------------------------------------------------------
+# The commands this module's own work runs underneath the toolkit, one per line:
+# its build tool, device tools and package managers. Runs anywhere and reads
+# nothing. hooks/journey-lock.py refuses a Bash call naming any of them while a
+# failed journey has the session locked, so a session cannot build or launch
+# round the lock with this module's tools (BACKLOG item 189).
+raw-tools)
+  printf '%s\n' xcrun devicectl xcodebuild idevicesyslog ideviceinstaller idevice_id iproxy ios-deploy pod
+  exit 0
+  ;;
+
 *)
   echo "runners/ios-device: unknown verb '${VERB:-(none)}'" >&2
   exit 2

@@ -86,6 +86,7 @@ ones talk to the Mac through `$grpc_proxy` and must never be sent.
 | `traffic-list <base> <session>` | either | one request per line: id, method, status, uri | `bin/net.sh` + `remote/net.py list` |
 | `traffic-one <base> <session> <id>` | either | one request in full: headers, both bodies | `bin/net.sh` + `remote/net.py one` |
 | `prefs-prefix` | either | the key prefix the framework's preferences API writes, or nothing | the `flutter` default in `bin/prefs.sh` |
+| `raw-tools` | either | the commands this framework's build and dev tooling runs, one per line; the journey lock refuses a Bash call naming any of them while the session is locked | the `flutter` in `hooks/journey-lock.py`'s fixed list (BACKLOG item 189) |
 
 **Exit 2 means "this framework does not have that".** It is not a failure. A
 plain Xcode app has no `inspect` and no `traffic-*`, and the caller must say
@@ -133,6 +134,7 @@ One executable, `runners/<name>/platform.sh`. All of it runs on the Mac except
 | `locked <id>` | 0 locked, 1 not, 2 the question does not apply | the `devicectl lockState` check in `bin/driver.sh` |
 | `last-used` | `<id>\|<yyyymmdd>\|<human>\|<today>` per booted device, in one call, for `rig reap` | the CoreSimulator container walk in `bin/drivers.sh` |
 | `capture-cmd <id>` | the command line for the wall's per-device capture process | `simulator-server ios --id <udid>` in `remote/wall.py` |
+| `raw-tools` | the commands this platform's install and device tooling runs, one per line; the journey lock refuses a Bash call naming any of them while the session is locked | the `xcrun`, `simctl`, `adb` and the rest in `hooks/journey-lock.py`'s fixed list (BACKLOG item 189) |
 
 `driver-up` and `driver-scan` are the two that carry the most iOS in them —
 `xcodebuild test-without-building`, the `TEST_RUNNER_PORT` convention, the

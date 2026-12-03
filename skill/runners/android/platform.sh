@@ -194,10 +194,19 @@ installed-info)
   # timestamp, which is more than a phone gives and is why `container` being
   # unanswerable here does not cost the check.
   _id=${1:?installed-info <id> <app-id>}; _appid=${2:?app-id}
-  "$ADB" -s "$_id" shell dumpsys package "$_appid" 2>/dev/null | awk '
-    /versionName=/   { sub(/.*versionName=/, ""); print "version=" $1 }
-    /versionCode=/   { sub(/.*versionCode=/, ""); print "build=" $1 }
-    /lastUpdateTime=/{ sub(/.*lastUpdateTime=/, ""); print "when=" $0 }'
+  # lastUpdateTime goes out as `epoch`, the contract's key, so the build gate
+  # sees a reinstall of the same version and build (BACKLOG item 190). It was
+  # printed as `when=`, which no reader asked for. Parsed in this machine's
+  # zone: the gate compares one reading with another, not with a clock.
+  _out=$("$ADB" -s "$_id" shell dumpsys package "$_appid" 2>/dev/null | tr -d '\r')
+  printf '%s\n' "$_out" | awk '
+    /versionName=/ { sub(/.*versionName=/, ""); print "version=" $1 }
+    /versionCode=/ { sub(/.*versionCode=/, ""); print "build=" $1 }'
+  _w=$(printf '%s\n' "$_out" | sed -n 's/.*lastUpdateTime=//p' | head -1)
+  if [ -n "$_w" ]; then
+    _e=$(date -d "$_w" +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' "$_w" +%s 2>/dev/null)
+    [ -n "$_e" ] && echo "epoch=$_e"
+  fi
   ;;
 
 container)
@@ -500,6 +509,17 @@ capture-cmd)
   # capture actually comes from on a machine with no iOS simulator is unmeasured.
   # Whoever wires the wall to Android starts here.
   echo "$HOME/.maestro/deps/simulator-server android --id ${1:?capture-cmd <id>}"
+  exit 0
+  ;;
+
+# --- raw-tools ---------------------------------------------------------------
+# The commands this module's own work runs underneath the toolkit, one per line:
+# its build tool, device tools and package managers. Runs anywhere and reads
+# nothing. hooks/journey-lock.py refuses a Bash call naming any of them while a
+# failed journey has the session locked, so a session cannot build or launch
+# round the lock with this module's tools (BACKLOG item 189).
+raw-tools)
+  printf '%s\n' adb emulator avdmanager sdkmanager gradle gradlew
   exit 0
   ;;
 

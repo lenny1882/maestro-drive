@@ -208,10 +208,21 @@ prefs-prefix)
   exit 0
   ;;
 
+# --- raw-tools ---------------------------------------------------------------
+# The commands this module's own work runs underneath the toolkit, one per line:
+# its build tool, device tools and package managers. Runs anywhere and reads
+# nothing. hooks/journey-lock.py refuses a Bash call naming any of them while a
+# failed journey has the session locked, so a session cannot build or launch
+# round the lock with this module's tools (BACKLOG item 189).
+raw-tools)
+  # e.g. printf '%s\n' gradle gradlew
+  exit 2
+  ;;
+
 *)
   echo "framework runner: unknown verb '${VERB:-(none)}'" >&2
   echo "  claim describe variants variant-for-appid build residue devsession" >&2
-  echo "  inspect traffic-arm traffic-list traffic-one prefs-prefix" >&2
+  echo "  inspect traffic-arm traffic-list traffic-one prefs-prefix raw-tools" >&2
   exit 2
   ;;
 esac

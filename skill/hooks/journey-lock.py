@@ -29,9 +29,11 @@ Clearing. Only bin/unlock.sh, run by the user in their own terminal (a `!`
 command in Claude Code runs outside the sandbox and works too). The lock file
 names the journey, the line and the session.
 """
+import glob
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -41,11 +43,12 @@ FAILED = re.compile(r"journey: FAILED at (\S+?):(\d+)(?: — (.*))?")
 READ_VERBS = {"tree", "nodes", "find", "rows", "point", "shot", "hierarchy", "info",
               "app", "static", "expect", "expect-not", "settle", "probe", "text"}
 # A Bash call mentioning any of these is refused while locked: it drives,
-# builds, starts or stops something, or reaches the Mac.
+# builds, starts or stops something, or reaches the Mac. These are the
+# toolkit's own; each framework and platform module adds its own tools through
+# its `raw-tools` verb (BACKLOG item 189), read by module_tools().
 LOCKED_BASH = re.compile(
     r"\b(drivers\.sh|build\.sh|device\.sh|flow\.sh|mac\.sh|wall\.sh|publish\.sh|net\.sh|"
-    r"prefs\.sh|start\.sh|journey\.sh|ssh|scp|rsync|xcrun|simctl|xcodebuild|flutter|"
-    r"maestro|adb|emulator|idb|pkill|killall)\b")
+    r"prefs\.sh|start\.sh|journey\.sh|ssh|scp|rsync|maestro|pkill|killall)\b")
 SOURCE_DIRS = ("bin", "runners", "remote", "hooks", "lib")
 MCP_ACTING = {"run", "run_on_cloud", "open_maestro_viewer"}
 SOURCE_REF = re.compile(r"(?:skills/maestro-drive|maestro-drive/skill)/(?:%s)/([^\s'\";|&)]*/)*([^\s'\";|&)/]*)"
@@ -65,6 +68,28 @@ def toolkit_roots():
     roots = {os.path.dirname(here)}
     roots.add(os.path.realpath(os.path.expanduser("~/.claude/skills/maestro-drive")))
     return roots
+
+
+def module_tools():
+    """Every installed runner module's raw-tools, as one pattern, or None.
+
+    All modules, not the project's configured one: the hook does not read the
+    project's conf, and a locked session should not switch toolchain either.
+    Read only once a session is locked, so an unlocked call costs nothing."""
+    names = set()
+    here = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    for m in glob.glob(os.path.join(here, "runners", "*", "*.sh")):
+        if os.sep + "TEMPLATE" + os.sep in m or os.path.basename(m) not in ("framework.sh", "platform.sh"):
+            continue
+        try:
+            out = subprocess.run(["sh", m, "raw-tools"], capture_output=True, text=True, timeout=5)
+        except Exception:
+            continue
+        if out.returncode == 0:
+            names.update(w for w in out.stdout.split() if re.fullmatch(r"[A-Za-z0-9_.+-]+", w))
+    if not names:
+        return None
+    return re.compile(r"(?<![\w.-])(%s)(?![\w-])" % "|".join(sorted(map(re.escape, names))))
 
 
 def lock_path(session):
@@ -223,6 +248,9 @@ def pre(payload):
         bare = cmd.replace("maestro-drive", "")
         if LOCKED_BASH.search(bare) or re.search(r":(22087|91[0-9][0-9])\b", cmd):
             return refuse(rec, "this command drives, builds or reaches the Mac")
+        tools = module_tools()
+        if tools and tools.search(bare):
+            return refuse(rec, "this command runs a framework or platform tool")
         for m in SOURCE_REF.finditer(os.path.expanduser(cmd)):
             if m.group(2) != "driver.sh":
                 return refuse(rec, "this command reads the toolkit's source")

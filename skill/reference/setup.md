@@ -265,7 +265,11 @@ holds a lock it refuses:
 
 - any `driver.sh` verb that acts, and `script`;
 - `build.sh`, `drivers.sh`, `device.sh`, `mac.sh`, `wall.sh`, `journey.sh`,
-  `ssh`, `xcrun`, `simctl`, `flutter`, `maestro` and the driver ports;
+  `ssh`, `maestro` and the driver ports;
+- every tool an installed runner module names with its `raw-tools` verb:
+  `flutter` and `dart` from the Flutter module, `npx`, `expo` and `metro` from
+  React Native, `xcrun`, `simctl` and `pod` from iOS, `adb` and `gradlew` from
+  Android, and the rest each module lists;
 - reading this toolkit's `bin`, `runners`, `remote`, `hooks` or `lib`, through
   Bash or the Read and Grep tools.
 
