@@ -53,6 +53,7 @@ while [ $# -gt 0 ]; do
     # accept the wrong one.
     --list-variants)  LIST=variants; shift ;;
     --variant-for)    LIST=forappid; shift ;;
+    --sdk)            LIST=sdk; shift ;;   # the flutter binary this repo builds with (item 188)
     --build-only) BUILDONLY=1; shift ;;
     --flavor)  FLAVOR=$2; shift 2 ;;
     --target)  TARGET=$2; shift 2 ;;
@@ -176,6 +177,7 @@ _has_profile() {
 case "$LIST" in
   variants) _flavours; exit 0 ;;
   forappid) _flavour_for_appid; exit 0 ;;
+  sdk)      _flutter; exit $? ;;
 esac
 
 # --- report -----------------------------------------------------------------

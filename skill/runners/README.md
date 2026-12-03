@@ -87,6 +87,7 @@ ones talk to the Mac through `$grpc_proxy` and must never be sent.
 | `traffic-one <base> <session> <id>` | either | one request in full: headers, both bodies | `bin/net.sh` + `remote/net.py one` |
 | `prefs-prefix` | either | the key prefix the framework's preferences API writes, or nothing | the `flutter` default in `bin/prefs.sh` |
 | `raw-tools` | either | the commands this framework's build and dev tooling runs, one per line; the journey lock refuses a Bash call naming any of them while the session is locked | the `flutter` in `hooks/journey-lock.py`'s fixed list (BACKLOG item 189) |
+| `frame-correction <repo>` | Mac | do this app's reported frames need correcting before a selector can be trusted? exit 0 yes, 1 no, one line why; exit 2 (no such verb) means no. Flutter answers yes below SDK 3.49, from the SDK `build.sh --sdk` finds. `driver.sh` sets `MD_FRAME_CORRECTION` from it for `resolve.py` (item 188), and the journey-to-flow export refuses an app that answers yes (item 100) | item 178's rules in `resolve.py`, which applied to every app |
 
 **Exit 2 means "this framework does not have that".** It is not a failure. A
 plain Xcode app has no `inspect` and no `traffic-*`, and the caller must say

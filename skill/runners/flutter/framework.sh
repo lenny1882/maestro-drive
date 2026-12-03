@@ -343,6 +343,42 @@ prefs-prefix)
   exit 0
   ;;
 
+# --- frame-correction <repo> --------------------------------------------------
+# Do this app's reported frames need correcting before a selector can be trusted
+# (BACKLOG items 100, 188)? Exit 0 yes, 1 no, with one line saying why.
+#
+# Flutter below 3.49: once a searchable dropdown closes, every node reports at
+# 1/3 scale until the process restarts (item 100). resolve.py's item 178 rules
+# correct for it, and a journey for such an app cannot be exported to a Maestro
+# flow, whose taps use the frames as reported. 3.49.0-0.1.pre fixed the scale.
+#
+# The version is the Flutter SDK's that build.sh would build this repo with,
+# read from the SDK's bin/cache/flutter.version.json (or its `version` file on
+# an older SDK) — not the app's own version, which is the `version` verb's. An
+# SDK that cannot be found or read keeps correction on: that is what journeys
+# have always had.
+frame-correction)
+  _repo=${1:?frame-correction <repo>}
+  _fl=$(sh "$HERE/build.sh" --repo "$_repo" --sdk 2>/dev/null)
+  _sdk=${_fl%/bin/flutter}; _v=
+  if [ -n "$_fl" ] && [ -r "$_sdk/bin/cache/flutter.version.json" ]; then
+    _v=$(sed -n 's/.*"frameworkVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$_sdk/bin/cache/flutter.version.json" | head -1)
+  fi
+  [ -z "$_v" ] && [ -n "$_fl" ] && [ -r "$_sdk/version" ] && _v=$(head -1 "$_sdk/version")
+  if [ -z "$_v" ]; then
+    echo "Flutter SDK version unknown for $_repo; frame correction stays on"
+    exit 0
+  fi
+  _maj=$(printf '%s' "$_v" | cut -d. -f1); _min=$(printf '%s' "$_v" | cut -d. -f2)
+  case "$_maj$_min" in *[!0-9]*|'') echo "Flutter $_v: not a version this can compare; frame correction stays on"; exit 0 ;; esac
+  if [ "$_maj" -lt 3 ] || { [ "$_maj" -eq 3 ] && [ "$_min" -lt 49 ]; }; then
+    echo "Flutter $_v: frames report at 1/3 scale after a dropdown closes; frame correction on"
+    exit 0
+  fi
+  echo "Flutter $_v: frames are reported correctly; no frame correction"
+  exit 1
+  ;;
+
 # --- raw-tools ---------------------------------------------------------------
 # The commands this module's own work runs underneath the toolkit, one per line:
 # its build tool, device tools and package managers. Runs anywhere and reads

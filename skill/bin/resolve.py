@@ -57,6 +57,7 @@ checked rather than trusted.
 """
 import argparse
 import json
+import os
 import re
 import sys
 import textwrap
@@ -71,6 +72,13 @@ WS = re.compile(r"\s+")
 # screen divided by some factor. Frames come back with sub-pixel noise
 # (402.0000001, 873.9999) and 874/3 is not an integer, so the slack is needed.
 TOL = 2.0
+
+# Item 178's two rules (a full-screen sibling does not refute a marker; an
+# identity marker inside a scaled space keeps that space when its contents fit)
+# exist for Flutter's 1/3-scale frames and apply only where the framework says
+# frames need correcting (BACKLOG item 188). driver.sh sets this from the
+# framework module's `frame-correction` verb; unset means on, as before.
+FRAME_CORRECTION = os.environ.get("MD_FRAME_CORRECTION", "1") != "0"
 
 
 def norm(s):
@@ -141,7 +149,7 @@ def refute_marker(children, k, screen_w, screen_h):
             x, y, w, h = frame(c)
             if w <= 0 or h <= 0:
                 continue
-            if is_whole_screen(x, y, w, h, screen_w, screen_h):
+            if FRAME_CORRECTION and is_whole_screen(x, y, w, h, screen_w, screen_h):
                 continue
             if (x < mx - TOL or y < my - TOL or
                     x + w > mx + mw + TOL or y + h > my + mh + TOL):
@@ -206,7 +214,8 @@ def walk(node, screen_w, screen_h):
         if why:
             c_chain = chain + ["refused marker %gx%g at %g,%g: %s" % (mw, mh, mx, my, why)]
             k = None
-        if (k is not None and abs(k - 1.0) <= 1e-6 and abs(mx) <= TOL and abs(my) <= TOL
+        if (FRAME_CORRECTION and k is not None and abs(k - 1.0) <= 1e-6
+                and abs(mx) <= TOL and abs(my) <= TOL
                 and scale > 1.0 + 1e-6
                 and keeps_inherited_scale(children[0], scale, screen_w, screen_h)):
             c_chain = chain + ["identity marker %gx%g at 0,0 ignored: its contents lie in "

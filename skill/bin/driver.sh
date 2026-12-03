@@ -84,6 +84,30 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 
+# Whether this app's frames need correcting (BACKLOG item 188): the framework
+# module answers (`frame-correction`, exit 0 yes, 1 no, 2 no such verb), once per
+# session and repo, and resolve.py applies item 178's Flutter rules only when it
+# is yes. A failed call answers yes and is not cached, which is what resolve.py
+# did before the question existed.
+if [ -z "${MD_FRAME_CORRECTION:-}" ]; then
+  _fc_cache="${LDIR:-${TMPDIR:-/tmp}}/frame-correction"
+  _fc_key="${RUNNER:-flutter} ${REPO:-}"
+  if [ -r "$_fc_cache" ] && [ "$(head -1 "$_fc_cache")" = "$_fc_key" ]; then
+    MD_FRAME_CORRECTION=$(sed -n 2p "$_fc_cache")
+  else
+    MD_FRAME_CORRECTION=1
+    if [ -n "${FRAMEWORK_SH:-}" ] && [ -n "${REPO:-}" ]; then
+      _ssh "sh '$FRAMEWORK_SH' frame-correction '$REPO'" >/dev/null 2>&1 </dev/null; _fc_rc=$?
+      case "$_fc_rc" in
+        0) MD_FRAME_CORRECTION=1 ;;
+        1|2) MD_FRAME_CORRECTION=0 ;;
+      esac
+      case "$_fc_rc" in 0|1|2) printf '%s\n%s\n' "$_fc_key" "$MD_FRAME_CORRECTION" > "$_fc_cache" 2>/dev/null ;; esac
+    fi
+  fi
+fi
+export MD_FRAME_CORRECTION
+
 # Which driver, and so which port. One simulator holds one driver and each
 # driver has its own port, so DEV decides both — set it and everything below
 # goes to that device. Without it, a single running driver is used and several

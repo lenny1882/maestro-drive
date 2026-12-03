@@ -4502,3 +4502,32 @@ Claude co-author line), so the session that writes a journey also chooses what c
 `status` shows; promotion is unaffected. A session can move a promoted journey into `drafts/` and its
 failures then do not lock; `status` shows the journey missing from its promoted name. The content hash covers
 the file, not the journeys it includes. The one run of every existing journey is item 193.
+
+## 188. `resolve.py` applies item 178's Flutter rule to every app — **DONE, 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2): built with item 100.**
+
+**What.** Item 178 added two rules to `skill/bin/resolve.py` for Flutter's 1/3-scale frames. `refute_marker`
+now skips any sibling whose frame is the whole screen at the origin (`is_whole_screen`), and `walk` ignores an
+identity marker inside a scaled space when its contents fit that space (`keeps_inherited_scale`). The second
+only acts inside a scaled space, which only Flutter's 1/3 marker creates. The first acts on every app: in a
+React Native or native app, a false marker beside a full-screen sibling is now accepted, and every node after
+it resolves to a scaled point.
+
+**Why.** `resolve.py` is in the generic half (`runners/README.md`, "What does not move"); a correction for one
+framework's misreported frames applies only where that framework says it is needed.
+
+**Done, 3 Dec 2026.**
+- `frame-correction <repo>`, a framework verb (`runners/README.md`'s table; `TEMPLATE` exits 2).
+  `runners/flutter` reads the SDK version from the SDK `build.sh --sdk` finds for the repo
+  (`bin/cache/flutter.version.json`'s `frameworkVersion`, or the SDK's `version` file): below 3.49 it exits 0,
+  3.49 and later 1; an SDK it cannot find or read exits 0, keeping correction on. `build.sh --sdk` is new and
+  prints the flutter binary only.
+- `driver.sh` asks once per session and repo (cached in `$LDIR/frame-correction`), exports
+  `MD_FRAME_CORRECTION=1` for exit 0 and `0` for exit 1 or 2; a failed call means 1 and is not cached.
+- `resolve.py` applies item 178's two rules (the whole-screen sibling skip in `refute_marker`, and
+  `keeps_inherited_scale`) only when `MD_FRAME_CORRECTION` is not `0`; unset keeps them on.
+- Tests, failing before: with correction off, the item 178 fixture's full-screen sibling refutes the 1/3
+  marker and the identity marker is not ignored; with it on, SUBMIT resolves at 196.5,550.2 as before; the
+  Flutter verb answers 3.41.9 yes, 3.49.0 no and an unreadable SDK yes; `driver.sh point` on the fixture
+  resolves differently for the two answers.

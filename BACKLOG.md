@@ -29,7 +29,6 @@
 - **166.** `scrollto` reported not found while the matching chips were on screen.
 - **183.** Any session can run any shell command on the Mac.
 - **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
-- **188.** `resolve.py` applies item 178's Flutter rule to every app.
 - **192.** Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools.
 - **193.** No journey has a result on today's builds: the fitness record starts empty.
 
@@ -39,7 +38,7 @@ in). In order of work:
 1. **185** (done): permission rules keep Claude's file tools off the lock and confirmation folder.
 2. **100**'s direction (decided 3 Dec 2026): journeys stay the replay format on iOS and Android
    (Android journeys are `item-87-react-native-android`'s); a journey → flow export is built, refusing
-   apps whose frames need correcting (Flutter below 3.49). **188** is built with it. **191** (draft
+   apps whose frames need correcting (Flutter below 3.49). **188** (done) gave it the framework verb. **191** (draft
    journeys, done) lets a session explore a screen no journey covers without each failure locking it;
    **193** runs every existing journey once to fill its record.
    **192** puts `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
@@ -118,13 +117,14 @@ report of it exists.
    farm, Maestro Studio) becomes a Maestro flow without a rewrite. It lives in the generic half beside
    `journey.sh`. It refuses a journey for an app whose frames need correcting: a new framework verb in
    `runners/<name>/framework.sh`, added to `runners/README.md`'s table, answers that; `runners/flutter`
-   answers yes below Flutter 3.49 from its `version` verb, and every other framework exits 2. The same verb
+   answers yes below Flutter SDK 3.49, from the SDK `build.sh --sdk` finds for the repo (not the `version`
+   verb, which is the app's own version), and every other framework exits 2. The same verb
    decides where item 188's `resolve.py` rules apply.
 4. An exported flow carries an assertion after each step that commits a value or taps, since a flow has no
    readback and Maestro reports COMPLETED for a tap that landed on nothing.
 
 **To do.**
-- The framework verb, with tests: Flutter below 3.49 answers yes, 3.49 and later no, other frameworks exit 2.
+- The framework verb (done with item 188, 3 Dec 2026: `frame-correction`).
 - The export, with tests: each journey verb with a Maestro equivalent converts (`tapon` → `tapOn`, `type` →
   `tapOn` + `inputText` + an `assertVisible` of the typed text, `key return` → `pressKey: Enter`, `expect X n`
   → `extendedWaitUntil`, `include-if` → `runFlow` with `when: visible`); a verb with none is refused, naming
@@ -946,25 +946,6 @@ to drive it until the user confirms.
 build, by a command of theirs that writes under `~/.local/state/maestro-drive/`. Where `BUILD_MARKER` is
 set, `confirm-build.sh` records the marker's commit and the gate checks it. Tests: build refused with no
 confirmation and with one for another commit; gate refuses a marker commit that differs.
-
-## 188. `resolve.py` applies item 178's Flutter rule to every app — **OPEN, raised 3 Dec 2026**
-
-**Part of the enforcement work (index, step 2): built with item 100.**
-
-**What.** Item 178 added two rules to `skill/bin/resolve.py` for Flutter's 1/3-scale frames. `refute_marker`
-now skips any sibling whose frame is the whole screen at the origin (`is_whole_screen`), and `walk` ignores an
-identity marker inside a scaled space when its contents fit that space (`keeps_inherited_scale`). The second
-only acts inside a scaled space, which only Flutter's 1/3 marker creates. The first acts on every app: in a
-React Native or native app, a false marker beside a full-screen sibling is now accepted, and every node after
-it resolves to a scaled point.
-
-**Why.** `resolve.py` is in the generic half (`runners/README.md`, "What does not move"); a correction for one
-framework's misreported frames applies only where that framework says it is needed.
-
-**To do.** With item 100's framework verb: `resolve.py` takes whether frame correction applies (from
-`framework.sh`, Flutter below 3.49 answering yes) and runs both item 178 rules only when it does. Tests: a
-fixture with a full-screen sibling beside a screen-divided-by-k node refutes the marker when correction is
-off and keeps it when on; the item 178 fixtures pass with correction on.
 
 ## 192. Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools — **OPEN, raised 3 Dec 2026**
 

@@ -208,6 +208,16 @@ prefs-prefix)
   exit 0
   ;;
 
+# --- frame-correction <repo> --------------------------------------------------
+# Do this app's reported frames need correcting before a selector can be trusted?
+# Exit 0 yes, 1 no, with one line saying why. A framework whose frames are
+# reported as drawn leaves this out (exit 2): driver.sh then turns resolve.py's
+# Flutter rules off, and a journey can be exported to a Maestro flow (items 100,
+# 188). See runners/flutter/framework.sh for the one that answers yes.
+frame-correction)
+  exit 2
+  ;;
+
 # --- raw-tools ---------------------------------------------------------------
 # The commands this module's own work runs underneath the toolkit, one per line:
 # its build tool, device tools and package managers. Runs anywhere and reads
@@ -222,7 +232,7 @@ raw-tools)
 *)
   echo "framework runner: unknown verb '${VERB:-(none)}'" >&2
   echo "  claim describe variants variant-for-appid build residue devsession" >&2
-  echo "  inspect traffic-arm traffic-list traffic-one prefs-prefix raw-tools" >&2
+  echo "  inspect traffic-arm traffic-list traffic-one prefs-prefix raw-tools frame-correction" >&2
   exit 2
   ;;
 esac

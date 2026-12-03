@@ -1457,6 +1457,18 @@ mk=$($R '^4887 - Boss' --width 393 --height 852 --point < "$W178" 2>&1)
 mk=$($R '^4887 - Boss' --width 393 --height 852 --explain < "$W178" 2>&1)
 case "$mk" in *"identity marker 393x852 at 0,0 ignored"*) ok "--explain says the identity marker was ignored" ;;
   *) no "--explain says the identity marker was ignored" "got: $mk" ;; esac
+# Item 188: the two item 178 rules are Flutter's, and apply only where the
+# framework says frames need correcting. MD_FRAME_CORRECTION=0 is a framework
+# that says they do not: the full-screen sibling refutes the 1/3 marker again.
+mk=$(MD_FRAME_CORRECTION=0 $R '^SUBMIT$' --width 393 --height 852 --point < "$W178" 2>&1)
+[ "$mk" != "196.5 550.2" ] && ok "without frame correction, item 178's sibling rule does not apply" \
+  || no "without frame correction, item 178's sibling rule does not apply" "got: $mk"
+mk=$(MD_FRAME_CORRECTION=0 $R '^4887 - Boss' --width 393 --height 852 --explain < "$W178" 2>&1)
+case "$mk" in *"identity marker 393x852 at 0,0 ignored"*) no "without frame correction, an identity marker is not ignored" "got: $mk" ;;
+  *) ok "without frame correction, an identity marker is not ignored" ;; esac
+mk=$(MD_FRAME_CORRECTION=1 $R '^SUBMIT$' --width 393 --height 852 --point < "$W178" 2>&1)
+[ "$mk" = "196.5 550.2" ] && ok "with frame correction on, item 178's rules apply" \
+  || no "with frame correction on, item 178's rules apply" "got: $mk"
 # An identity marker whose contents are in screen points still resets the space.
 mk=$(printf '%s' '{"axElement":{"elementType":0,"frame":{"X":0,"Y":0,"Width":393,"Height":852},"children":[
  {"elementType":1,"frame":{"X":0,"Y":0,"Width":393,"Height":852},"children":[
@@ -2747,6 +2759,29 @@ ai2=$(STUB_WHEN='2026-04-03 09:00:00' PATH="$AI/stub:$PATH" sh "$RS/android/plat
 HOME="$AI/home" python3 "$REPO/bin/buildgate.py" check com.example.app emulator-5554 <<< "$ai2" >/dev/null 2>&1; rc=$?
 [ "$rc" = 6 ] && ok "the build gate refuses an Android reinstall of the same version and build" \
   || no "the build gate refuses an Android reinstall of the same version and build" "rc=$rc"
+
+# frame-correction (items 100, 188): Flutter below 3.49 reports frames at 1/3
+# scale after a dropdown closes, so it answers yes (0); 3.49 and later no (1).
+# The version is the SDK's the module finds for the repo, not the app's.
+FC="$TMP/fc"; mkdir -p "$FC/home"
+fcrepo(){ # fcrepo <dir> <sdk-version or empty>
+  mkdir -p "$1/.fvm/flutter/bin/cache" "$1/lib" "$1/ios"
+  printf 'name: x\nversion: 1.0.0+1\ndependencies:\n  flutter:\n    sdk: flutter\n' > "$1/pubspec.yaml"
+  printf '#!/bin/sh\nexit 0\n' > "$1/.fvm/flutter/bin/flutter"; chmod +x "$1/.fvm/flutter/bin/flutter"
+  [ -n "$2" ] && printf '{"frameworkVersion":"%s","channel":"stable"}\n' "$2" > "$1/.fvm/flutter/bin/cache/flutter.version.json"
+  return 0
+}
+fcrepo "$FC/old" 3.41.9; fcrepo "$FC/new" 3.49.0; fcrepo "$FC/unknown" ""
+out=$(HOME="$FC/home" sh "$RS/flutter/framework.sh" frame-correction "$FC/old" 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -q '3.41.9' <<< "$out" && ok "flutter frame-correction: 3.41.9 needs correction" \
+  || no "flutter frame-correction: 3.41.9 needs correction" "rc=$rc: $out"
+out=$(HOME="$FC/home" sh "$RS/flutter/framework.sh" frame-correction "$FC/new" 2>&1); rc=$?
+[ "$rc" = 1 ] && ok "flutter frame-correction: 3.49.0 does not" || no "flutter frame-correction: 3.49.0 does not" "rc=$rc: $out"
+out=$(HOME="$FC/home" sh "$RS/flutter/framework.sh" frame-correction "$FC/unknown" 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "flutter frame-correction: an unknown SDK version keeps correction on" \
+  || no "flutter frame-correction: an unknown SDK version keeps correction on" "rc=$rc: $out"
+sh "$RS/react-native/framework.sh" frame-correction "$FC/old" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && ok "react-native has no frame-correction verb (exit 2)" || no "react-native has no frame-correction verb (exit 2)" "rc=$rc"
 
 # ios and ios-device are exact complements: every device id belongs to one of
 # them and never to both, which is what lets a caller pick without knowing
@@ -5940,6 +5975,33 @@ out=$(PATH="$TMP/stub:$PATH" FIXTURE="$FIX/iphone-portrait-keyboard-up.json" JOU
 { [ "$rc" = 0 ] && grep -q 'base reached' <<< "$out"; } \
   && ok "a draft's include of a bare name finds the promoted journey" \
   || no "a draft's include of a bare name finds the promoted journey" "rc=$rc: $out"
+
+# driver.sh asks the framework once and passes the answer to resolve.py (item 188).
+DB3="$TMP/dbin188"; cp -r "$DBIN" "$DB3"
+echo '_ssh(){ case "$*" in *frame-correction*) return "${FC_RC:-0}" ;; esac; return 0; }' >> "$DB3/lib.sh"
+echo 'FRAMEWORK_SH=/tmp/none/framework.sh; REPO=/r; LDIR=${LDIR:-/tmp/none}' >> "$DB3/lib.sh"
+mkdir -p "$TMP/ld188a" "$TMP/ld188b" "$TMP/stub188"
+# the fixture's screen is an iPhone 16's, 393x852
+cat > "$TMP/stub188/curl" <<'CURLSH'
+#!/usr/bin/env bash
+for a in "$@"; do case "$a" in http*) url=$a ;; esac; done
+case "$url" in
+  */status)          printf '200' ;;
+  */isScreenStatic)  printf '{"isScreenStatic":true}' ;;
+  */deviceInfo)      printf '{"widthPoints":393,"heightPoints":852}' ;;
+  */viewHierarchy)   cat "$FIXTURE" ;;
+  */keyboard)        printf '{"isKeyboardVisible":false}' ;;
+  *)                 printf '{}' ;;
+esac
+CURLSH
+chmod +x "$TMP/stub188/curl"
+pt=$(PATH="$TMP/stub188:$PATH" CURL_LOG="$TMP/curl188.log" FIXTURE="$W178" FC_RC=1 LDIR="$TMP/ld188a" \
+     bash "$DB3/driver.sh" point '^SUBMIT$' 2>&1)
+pt2=$(PATH="$TMP/stub188:$PATH" CURL_LOG="$TMP/curl188.log" FIXTURE="$W178" FC_RC=0 LDIR="$TMP/ld188b" \
+     bash "$DB3/driver.sh" point '^SUBMIT$' 2>&1)
+{ grep -q '196.5 550.2' <<< "$pt2" && ! grep -q '196.5 550.2' <<< "$pt"; } \
+  && ok "driver.sh applies item 178's rules only when the framework asks for correction" \
+  || no "driver.sh applies item 178's rules only when the framework asks for correction" "no-correction: $pt | correction: $pt2"
 
 # The fitness record. Outside a session driver.sh writes it directly; in a
 # session it leaves a marker the hook writes from (the sandbox cannot write home).
