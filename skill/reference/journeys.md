@@ -340,6 +340,13 @@ chain signed-in
   run 14-basket-empty
 ```
 
+A debug build on iOS 26 runs only under `flutter run`, which starts it with
+LLDB; launched any other way it stops on "debug mode Flutter apps can only be
+launched from Flutter tooling". Start it under `flutter run` with its stdin a
+fifo held open on the Mac, and set `MD_FLUTTER_RUN_IN` to that fifo: each
+chain then restarts the app with `flutter run`'s hot restart (`R`) instead of
+killing and launching it.
+
 `set` and `start` take the rest of the line; `start` may end with the seconds
 to wait (30 by default). `run` values are shell words, so quote one with spaces.
 Each chain kills and relaunches the app and waits for its start screen; a chain

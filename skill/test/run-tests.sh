@@ -6335,7 +6335,7 @@ cat > "$SW/bin/driver.sh" <<'DRV'
 # chains file loses the rest of the file.
 cat >/dev/null
 case "$1" in
-  kill|launch) exit 0 ;;
+  kill|launch) echo "$1" >> "$SWLOG.kl"; exit 0 ;;
   expect) case " ${NO_START:-} " in *" $2 "*) exit 1 ;; esac; exit 0 ;;
   script) echo "$2|${TAB:-}|${STORE:-}|${MD_SWEEP:-}" >> "$SWLOG"
           [ "$2" = "${FAIL_J:-}.journey" ] && { echo "journey: FAILED at $2:1 — x" >&2; exit 1; }
@@ -6386,6 +6386,18 @@ printf 'chain x\n  bogus a\n' > "$SW/proj/bad.chains"
 [ "$(cut -d'|' -f1 "$SW/log" | tr '\n' ' ')" = "d.journey e.journey " ] && grep -q '^sweep: 2 passed, 0 failed, 3 not run$' <<< "$out" \
   && ok "a chain whose start is missing does not stop the next chain" \
   || no "a chain whose start is missing does not stop the next chain" "$(cat "$SW/log") / $out"
+# A debug build on iOS 26 runs only under flutter run (item 176): the sweep then
+# restarts it through flutter run's stdin, never kill/launch, which would leave
+# it on "debug mode ... only launched from Flutter tooling".
+printf '_ssh(){ echo "ssh: $*" >> "$SWLOG.kl"; }\n' > "$SW/bin/lib.sh"
+: > "$SW/log"; : > "$SW/log.kl"; out=$(MD_FLUTTER_RUN_IN=/tmp/maestro-mac/fr-hz/in sw)
+[ "$(cat "$SW/log.kl")" = "ssh: printf R > '/tmp/maestro-mac/fr-hz/in'
+ssh: printf R > '/tmp/maestro-mac/fr-hz/in'" ] && grep -q '^sweep: 5 passed' <<< "$out" \
+  && ok "under flutter run each chain hot-restarts through its stdin, with no kill or launch" \
+  || no "under flutter run each chain hot-restarts through its stdin, with no kill or launch" "$(cat "$SW/log.kl") / $out"
+: > "$SW/log.kl"; out=$(sw)
+[ "$(tr '\n' ' ' < "$SW/log.kl")" = "kill launch kill launch " ] && ok "without it each chain kills and launches" \
+  || no "without it each chain kills and launches" "$(cat "$SW/log.kl")"
 # driver.sh under a sweep leaves no lock marker; the hook refuses MD_SWEEP from a session
 mkdir -p "$TMP/swfail"
 ( cd "$TMP" && unset CLAUDE_CODE_SESSION_ID && PATH="$TMP/stub:$PATH" TMPDIR="$TMP/swfail" MD_SWEEP=1 \

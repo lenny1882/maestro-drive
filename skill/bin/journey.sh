@@ -204,6 +204,20 @@ _sweep() {  # _sweep [file]
   # /dev/null: driver.sh reads stdin (ssh does), so given the instructions it
   # swallows the rest of the file after the first call, and given the session's
   # stdin it waits on it.
+  # A chain starts from a fresh app. A debug build on iOS 26 runs only under
+  # `flutter run`, which launches it with LLDB (item 176): kill and launch would
+  # bring it back on "debug mode Flutter apps can only be launched from Flutter
+  # tooling". So when MD_FLUTTER_RUN_IN names the stdin of that `flutter run` on
+  # the device host (a fifo held open), the restart is its hot restart, `R`.
+  _sweep_relaunch() {
+    if [ -n "${MD_FLUTTER_RUN_IN:-}" ]; then
+      # shellcheck disable=SC1091
+      . "$(dirname "$0")/lib.sh" || return 1
+      _ssh "printf R > '$MD_FLUTTER_RUN_IN'" </dev/null
+    else
+      bash "$D" kill </dev/null >/dev/null 2>&1; bash "$D" launch </dev/null >/dev/null 2>&1
+    fi
+  }
   while IFS= read -r line <&3; do
     [ -n "$line" ] || continue
     IFS=$'\x1f' read -r -a a <<< "$line"
@@ -211,7 +225,7 @@ _sweep() {  # _sweep [file]
       set)   k=${a[1]%%=*}; v=${a[1]#*=}
              case "$preset" in *" $k "*) ;; *) export "$k=$v" ;; esac ;;
       chain) _sweep_close; chain=${a[1]}; echo "== chain $chain" ;;
-      start) bash "$D" kill </dev/null >/dev/null 2>&1; bash "$D" launch </dev/null >/dev/null 2>&1
+      start) _sweep_relaunch
              if ! bash "$D" expect "${a[1]}" "${a[2]:-30}" </dev/null >/dev/null 2>&1; then
                echo "chain $chain: not run, the start screen ${a[1]} is not showing"
                dead="the start screen was missing"
