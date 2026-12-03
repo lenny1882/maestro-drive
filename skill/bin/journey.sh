@@ -200,15 +200,19 @@ _sweep() {  # _sweep [file]
     fi
     pending=""; dead=""
   }
-  while IFS= read -r line; do
+  # The instructions come in on descriptor 3 and every driver.sh call gets
+  # /dev/null: driver.sh reads stdin (ssh does), so given the instructions it
+  # swallows the rest of the file after the first call, and given the session's
+  # stdin it waits on it.
+  while IFS= read -r line <&3; do
     [ -n "$line" ] || continue
     IFS=$'\x1f' read -r -a a <<< "$line"
     case "${a[0]}" in
       set)   k=${a[1]%%=*}; v=${a[1]#*=}
              case "$preset" in *" $k "*) ;; *) export "$k=$v" ;; esac ;;
       chain) _sweep_close; chain=${a[1]}; echo "== chain $chain" ;;
-      start) bash "$D" kill >/dev/null 2>&1; bash "$D" launch >/dev/null 2>&1
-             if ! bash "$D" expect "${a[1]}" "${a[2]:-30}" >/dev/null 2>&1; then
+      start) bash "$D" kill </dev/null >/dev/null 2>&1; bash "$D" launch </dev/null >/dev/null 2>&1
+             if ! bash "$D" expect "${a[1]}" "${a[2]:-30}" </dev/null >/dev/null 2>&1; then
                echo "chain $chain: not run, the start screen ${a[1]} is not showing"
                dead="the start screen was missing"
              fi ;;
@@ -220,7 +224,7 @@ _sweep() {  # _sweep [file]
                echo "  FAILED  $j"; failed=$((failed + 1)); dead="$j.journey failed"
              fi ;;
     esac
-  done <<< "$parsed"
+  done 3<<< "$parsed"
   _sweep_close
   echo "sweep: $passed passed, $failed failed, $notrun not run"
   python3 "$(dirname "$0")/journeyrec.py" status "$JOURNEY_DIR" "${APP_ID:-}"

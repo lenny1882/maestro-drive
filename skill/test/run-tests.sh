@@ -6323,6 +6323,7 @@ grep -q '3.0.10-uat (44)' <<< "$out" && ok "journey.sh status names the build of
 
 echo
 echo "journey.sh sweep (item 195)"
+# (the driver stub reads stdin, as driver.sh does over ssh)
 SW="$TMP/sweep"; mkdir -p "$SW/bin" "$SW/proj/maestro/journeys"
 cp "$REPO/bin/journey.sh" "$REPO/bin/config.sh" "$REPO/bin/journeyrec.py" "$REPO/bin/sweepfile.py" "$SW/bin/"
 printf ': "${MAC_HOST:=h}"\n: "${MAC_FQDN:=h.local}"\n: "${APP_ID:=test.app}"\n' > "$SW/proj/.maestro-drive.conf"
@@ -6330,6 +6331,9 @@ cat > "$SW/bin/driver.sh" <<'DRV'
 #!/bin/bash
 # A device: kill/launch work, the start screen is there unless NO_START names it,
 # and the journey named in FAIL_J fails.
+# Like ssh, it reads whatever stdin it is given, so a sweep that lends it the
+# chains file loses the rest of the file.
+cat >/dev/null
 case "$1" in
   kill|launch) exit 0 ;;
   expect) case " ${NO_START:-} " in *" $2 "*) exit 1 ;; esac; exit 0 ;;
@@ -6370,6 +6374,7 @@ grep -q '^sweep: 5 passed, 0 failed, 0 not run$' <<< "$out" && [ "$rc" = 0 ] && 
   && ok "a failure stops its chain and the next chain still runs" || no "a failure stops its chain and the next chain still runs" "rc=$rc: $(cat "$SW/log") / $out"
 : > "$SW/log"; out=$(NO_START='SETTINGS.*Tab' sw)
 [ "$(cut -d'|' -f1 "$SW/log" | tr '\n' ' ')" = "a.journey b.journey c.journey " ] && grep -q "chain two: not run, the start screen SETTINGS.\*Tab is not showing" <<< "$out" \
+  && grep -q '^sweep: 3 passed, 0 failed, 2 not run$' <<< "$out" \
   && ok "a chain whose start screen is absent is not run" || no "a chain whose start screen is absent is not run" "$(cat "$SW/log") / $out"
 : > "$SW/log"; out=$(STORE=5111 sw)
 grep -q '^a.journey||5111|1$' "$SW/log" && ok "the environment wins over a set line" || no "the environment wins over a set line" "$(cat "$SW/log")"
@@ -6377,6 +6382,10 @@ printf 'chain x\n  bogus a\n' > "$SW/proj/bad.chains"
 : > "$SW/log"; out=$(sw "$SW/proj/bad.chains"); rc=$?
 [ "$rc" = 2 ] && [ ! -s "$SW/log" ] && grep -q 'bad.chains:2' <<< "$out" && ok "an unknown line refuses before anything runs" \
   || no "an unknown line refuses before anything runs" "rc=$rc: $out"
+: > "$SW/log"; out=$(NO_START='^Select Store$' sw)
+[ "$(cut -d'|' -f1 "$SW/log" | tr '\n' ' ')" = "d.journey e.journey " ] && grep -q '^sweep: 2 passed, 0 failed, 3 not run$' <<< "$out" \
+  && ok "a chain whose start is missing does not stop the next chain" \
+  || no "a chain whose start is missing does not stop the next chain" "$(cat "$SW/log") / $out"
 # driver.sh under a sweep leaves no lock marker; the hook refuses MD_SWEEP from a session
 mkdir -p "$TMP/swfail"
 ( cd "$TMP" && unset CLAUDE_CODE_SESSION_ID && PATH="$TMP/stub:$PATH" TMPDIR="$TMP/swfail" MD_SWEEP=1 \
