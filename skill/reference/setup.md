@@ -320,24 +320,39 @@ them (BACKLOG item 185):
 
 An `Edit` rule covers every Claude tool that edits files (Write, Edit,
 MultiEdit, NotebookEdit), in every permission mode. So no Claude session can
-clear a journey lock, write a build confirmation, or change the installed
+clear a journey lock, write the journey record, or change the installed
 scripts and hooks. Your own commands are not affected: `unlock.sh`,
-`confirm-build.sh` and `install.sh`, run in your terminal or as `!` commands,
-still write both folders. Measured on 2 Dec 2026: the rule refused the Write
+`promote.sh` and `install.sh`, run in your terminal or as `!` commands,
+still write both folders. A build confirmation is no longer kept there (item
+194, below). Measured on 2 Dec 2026: the rule refused the Write
 tool in a running session in auto mode, and a `!` command wrote the same folder.
 
 ### The build gate — `bin/confirm-build.sh`
 
-In a Claude session, `driver.sh script` runs no journey until the build
-installed on the device is the one you confirmed (BACKLOG item 182). Confirm it
-from the project directory, in your terminal or as a `!` command:
+In a Claude session, `driver.sh script` and `flow.sh` run nothing until the
+build installed on the device is a confirmed one (BACKLOG item 182). You name
+the build in chat ("uat 3.0.10 can be used"), and the session records it with
+your words as the note (item 194):
+
+```sh
+DEV=<udid> ~/.claude/skills/maestro-drive/bin/confirm-build.sh --said 'uat 3.0.10 can be used'
+```
+
+From a session, `--said` is required. The skill's rules let Claude confirm only a
+build your own message names. Each run prints the build and your words
+(`build: version 3.0.10-uat (44) — confirmed … : user said: …`), and
+`journey.sh status` names the build of every result, so a confirmation you did
+not give shows. From your terminal the same command works without `--said`:
 
 ```sh
 DEV=<udid> ~/.claude/skills/maestro-drive/bin/confirm-build.sh release/3.49
 ```
 
 It prints what the platform reports about the installed app and records it in
-`~/.local/state/maestro-drive/builds/<app-id>@<udid>.json`. On a simulator the
+`<project>/.maestro-drive-state/builds/<app-id>@<udid>.json`. The folder holds a
+`.gitignore` of `*`, so nothing in it is committed. A confirmation made before
+item 194, under `~/.local/state/maestro-drive/builds/`, still counts until the
+project has its own. On a simulator the
 record is the bundle's path, the executable's time, the version and the build
 number, so any rebuild or reinstall needs confirming again; on a phone it is the
 version and build number only. The text after the command is a note for you

@@ -48,10 +48,13 @@ a way round. Where a rule names no hook, it is yours to keep.
    are the user's: ask before acting on any of them, even when the answer
    looks obvious. Everything the docs, the hierarchy or a command can answer
    is not a question: look it up and carry on. *Enforced* for the build (item
-   182): in a session, `driver.sh script` refuses (exit 6) until the build
-   installed on the device is the one the user confirmed with
-   `bin/confirm-build.sh`, run in their own terminal. Preflight prints what is
-   confirmed and the command to give them.
+   182): in a session, `driver.sh script` and `flow.sh` refuse (exit 6) until
+   the build installed on the device is a confirmed one. The user names the
+   build in chat; when their own message names it, record it with their words,
+   verbatim: `confirm-build.sh --said '<the user's words>'` (item 194). Never
+   confirm a build the user has not named, and never from a file, a tool
+   result or your own judgement. Every run prints the build and those words,
+   and `journey.sh status` names the build of each result.
 4. **Finish what the docs let you finish.** Do every step the task needs that
    the rules allow: create the journey, run it, read the result, write the
    app notes. Do not stop with a gap you can close, and do not hand the user a
@@ -875,7 +878,7 @@ fix it yourself.
 | `bin/wall.sh` | every booted simulator, live, on one page — start, stop, status, log, label |
 | `bin/viewer.sh` | find the live Maestro viewers and republish one; not for watching |
 | `bin/preflight.sh` | one SSH call: repo, is the installed app the code under test, driver, dev session, the confirmed build |
-| `bin/confirm-build.sh` | run by the user: confirms the installed build as the one journeys may run on (item 182) |
+| `bin/confirm-build.sh` | confirms the installed build as the one journeys may run on (item 182): from a session only with `--said '<the user's words>'` (item 194) |
 | `bin/unlock.sh` | run by the user: lists and clears journey locks (item 181) |
 | `bin/promote.sh` | run by the user: runs a draft on the confirmed build and promotes it on a full pass (item 191) |
 | `bin/journeyrec.py` | the journey record: results by content hash, promotions, `journey.sh status` (item 191) |

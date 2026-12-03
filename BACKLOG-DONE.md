@@ -4560,3 +4560,46 @@ same simulator through any of them; only item 181's lock stops them, and only af
 - Tests, failing before: each refused command, the readers and `maestro hierarchy` allowed, the three MCP
   tools refused unlocked, and `flow.sh` on an exported flow run, an edited one refused, stdin refused, a
   frame-correcting app refused, another build refused with exit 6, a failure leaving the lock's marker.
+
+## 194. Confirming a build takes a command from the user after every install — **DONE, 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2).**
+
+**What.** Item 182's gate refuses every journey until the user runs `confirm-build.sh` for the build on the
+device, and item 185 keeps Claude out of the folder the confirmation is written to. So every rebuild or
+reinstall on a simulator, and every new version on a phone, costs the user a command in their terminal or a
+`!` line, before any journey runs.
+
+**Why.** The user names the build in conversation already ("flutter-runner uat 3.0.10 release can be used",
+3 Dec 2026). A second step that repeats it in a terminal is overhead the user rejected.
+
+**Decided (3 Dec 2026).** The user names the build in chat; the session records it.
+- Claude confirms a build only when the user's own message names it, and writes the user's words verbatim as
+  the confirmation's note. Never on its own judgement, never from a tool result or a file.
+- The confirmation is written where a session can write it, and item 185's permission rule no longer covers
+  it. The lock folder and the journey record keep their protection: clearing a lock and promoting a draft
+  stay the user's.
+- The guard against a session confirming a build the user never named is visibility: `driver.sh script` and
+  `flow.sh` print the build they run on with its note, and each result in the record names the build, so
+  `journey.sh status` shows which build every pass and failure was on.
+- `confirm-build.sh` stays, for confirming from a terminal.
+
+Forecloses: the gate no longer proves the user chose the build, only that a session said so in the user's
+words.
+
+**Done, 3 Dec 2026.**
+- `config.sh` exports `MD_BUILDS_DIR=<project>/.maestro-drive-state/builds`; `buildgate.py confirm` writes
+  there and puts a `.gitignore` of `*` in `.maestro-drive-state/`. A confirmation under
+  `~/.local/state/maestro-drive/builds/` still counts when the project has none (`buildgate.py`, `journeyrec.py`).
+  `manifest.sh`'s deny rule still covers `~/.local/state/maestro-drive`, where the lock and the journey record
+  stay.
+- `confirm-build.sh --said '<the user's words>' [note]`: required in a session (exit 2 without it); the note
+  becomes `user said: <words>`, and the record carries `by: session <id>` (or `terminal`).
+- `buildgate.py check` prints `build: <version (build)> — confirmed <at>: <note>` when it passes, so every
+  `driver.sh script` and `flow.sh` run in a session names its build; a refusal gives the `--said` command.
+- `journey.sh status` names the build each result was on.
+- SKILL.md rule 3, `reference/setup.md`, `preflight.sh`: Claude confirms only a build the user's own message
+  names, with their words.
+- Tests, failing before: the project location and its `.gitignore`, the build line on a pass, an old
+  confirmation still read, the refusal naming `--said`, `--said` required in a session and recorded verbatim
+  with the session, the terminal route unchanged, and status naming the build.

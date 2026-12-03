@@ -6268,5 +6268,57 @@ mk=$(cat "$TMP"/flowtmp/maestro-drive-failed/s192.* 2>/dev/null)
 out=$(printf -- '- tapOn: "Go"\n' | HOME="$XH" env -u CLAUDE_CODE_SESSION_ID bash "$FB/flow.sh" -q 2>&1); rc=$?
 [ "$rc" = 0 ] && grep -q 'ran maestro' <<< "$out" && ok "outside a session flow.sh still runs any flow" \
   || no "outside a session flow.sh still runs any flow" "rc=$rc: $out"
+
+echo
+echo "the user names the build in chat; the session records it (item 194)"
+CP="$TMP/cbproj"; mkdir -p "$CP/maestro/journeys"; printf ': "${APP_ID:=test.app}"\n' > "$CP/.maestro-drive.conf"
+bd=$(cd "$CP" && HOME="$TMP/cbhome" bash -c '. "'"$REPO"'/bin/config.sh" >/dev/null 2>&1; printf %s "${MD_BUILDS_DIR:-}"; env | grep -c "^MD_BUILDS_DIR="')
+[ "$bd" = "$CP/.maestro-drive-state/builds1" ] && ok "config.sh exports MD_BUILDS_DIR inside the project" \
+  || no "config.sh exports MD_BUILDS_DIR inside the project" "got: $bd"
+BD="$CP/.maestro-drive-state/builds"
+printf 'version=3.0.10-uat\nbuild=44\n' | MD_BUILDS_DIR="$BD" HOME="$TMP/cbhome" \
+  python3 "$REPO/bin/buildgate.py" confirm test.app devP "uat 3.0.10 release can be used" >/dev/null 2>&1
+[ -r "$BD/test.app@devP.json" ] && [ "$(cat "$CP/.maestro-drive-state/.gitignore" 2>/dev/null)" = "*" ] \
+  && ok "confirm writes into the project, in a folder that ignores itself" \
+  || no "confirm writes into the project, in a folder that ignores itself" "$(ls -la "$CP/.maestro-drive-state" 2>&1)"
+out=$(printf 'version=3.0.10-uat\nbuild=44\n' | MD_BUILDS_DIR="$BD" HOME="$TMP/cbhome" \
+  python3 "$REPO/bin/buildgate.py" check test.app devP 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -q '^build: version 3.0.10-uat (44)' <<< "$out" && grep -q 'uat 3.0.10 release can be used' <<< "$out" \
+  && ok "a passing check names the build and the user's words" || no "a passing check names the build and the user's words" "rc=$rc: $out"
+mkdir -p "$TMP/cbhome2/.local/state/maestro-drive/builds"
+printf '{"fingerprint":{"version":"1.0","build":"1"},"note":"old"}' > "$TMP/cbhome2/.local/state/maestro-drive/builds/test.app@devQ.json"
+printf 'version=1.0\nbuild=1\n' | MD_BUILDS_DIR="$BD" HOME="$TMP/cbhome2" python3 "$REPO/bin/buildgate.py" check test.app devQ >/dev/null 2>&1 \
+  && ok "a confirmation made before item 194 still counts" || no "a confirmation made before item 194 still counts" "refused"
+out=$(printf 'version=3.0.11-uat\nbuild=45\n' | MD_BUILDS_DIR="$BD" HOME="$TMP/cbhome" \
+  python3 "$REPO/bin/buildgate.py" check test.app devP 2>&1)
+grep -q -- "--said" <<< "$out" && ! grep -q 'own terminal' <<< "$out" \
+  && ok "a refused check says how the session records the build the user names" \
+  || no "a refused check says how the session records the build the user names" "$out"
+
+# confirm-build.sh from a session: only with --said, carrying the user's words.
+CB="$TMP/cbbin"; mkdir -p "$CB"; cp "$REPO/bin/confirm-build.sh" "$REPO/bin/buildgate.py" "$CB/"
+cat > "$CB/lib.sh" <<'LIBSH'
+APP_ID=test.app; PLATFORM_SH=/r/platform.sh
+_dev(){ echo devP; }; _helpers_ensure(){ :; }
+_ssh(){ printf 'version=3.0.10-uat\nbuild=44\n'; }
+LIBSH
+out=$(MD_BUILDS_DIR="$TMP/cbs1" TMPDIR="$TMP" CLAUDE_CODE_SESSION_ID=s194 bash "$CB/confirm-build.sh" uat 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$TMP/cbs1/test.app@devP.json" ] && ok "in a session confirm-build.sh needs --said" \
+  || no "in a session confirm-build.sh needs --said" "rc=$rc: $out"
+out=$(MD_BUILDS_DIR="$TMP/cbs2" TMPDIR="$TMP" CLAUDE_CODE_SESSION_ID=s194 bash "$CB/confirm-build.sh" \
+      --said "flutter-runner uat 3.0.10 release can be used" 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -q '"note": "user said: flutter-runner uat 3.0.10 release can be used"' "$TMP/cbs2/test.app@devP.json" 2>/dev/null \
+  && grep -q '"by": "session s194"' "$TMP/cbs2/test.app@devP.json" \
+  && ok "--said records the user's words verbatim and the session" || no "--said records the user's words verbatim and the session" "rc=$rc: $out $(cat "$TMP/cbs2/test.app@devP.json" 2>&1)"
+out=$(MD_BUILDS_DIR="$TMP/cbs3" TMPDIR="$TMP" env -u CLAUDE_CODE_SESSION_ID bash "$CB/confirm-build.sh" release/3.49 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -q '"by": "terminal"' "$TMP/cbs3/test.app@devP.json" 2>/dev/null \
+  && ok "from a terminal confirm-build.sh works as before" || no "from a terminal confirm-build.sh works as before" "rc=$rc: $out"
+
+# status names the build each result was on
+SJ="$TMP/sj194"; mkdir -p "$SJ"; printf 'expect "^A$"\n' > "$SJ/a.journey"
+HOME="$TMP/cbhome" python3 "$REPO/bin/journeyrec.py" record "$SJ" "$SJ/a.journey" test.app devP pass 'version=3.0.10-uat build=44'
+out=$(HOME="$TMP/cbhome" python3 "$REPO/bin/journeyrec.py" status "$SJ" test.app 2>&1)
+grep -q '3.0.10-uat (44)' <<< "$out" && ok "journey.sh status names the build of each result" \
+  || no "journey.sh status names the build of each result" "$out"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

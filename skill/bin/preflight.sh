@@ -123,9 +123,9 @@ fi
 echo; echo '== build confirmed for driving? =='
 python3 "$(dirname "$0")/buildgate.py" show "$APP_ID" "$d" | sed 's/^/  /'
 echo "  In a Claude session, journeys run only on the build the user confirmed."
-echo "  Ask the user which build and branch to test. They confirm the installed one,"
-echo "  in their own terminal or as a ! command, with:"
-echo "    DEV=$d ~/.claude/skills/maestro-drive/bin/confirm-build.sh <branch or note>"
+echo "  Ask the user which build to test. When their own message names it, record"
+echo "  it with their words, verbatim (item 194):"
+echo "    DEV=$d ~/.claude/skills/maestro-drive/bin/confirm-build.sh --said '<the user's words>'"
 
 # Never blocks: a stale docs mirror is worth saying out loud, not stopping for.
 echo; "$(dirname "$0")/docs-check.sh"

@@ -65,6 +65,12 @@ else
   PROJECT_DIR=$PWD
 fi
 
+# Where a confirmed build is recorded (items 182, 194): in the project, so the
+# session can record the build the user names in chat. The folder carries its
+# own .gitignore, so nothing in it is committed.
+: "${MD_BUILDS_DIR:=$PROJECT_DIR/.maestro-drive-state/builds}"
+export MD_BUILDS_DIR
+
 # Named value sets: PROFILE=<name> layers .maestro-drive.conf.<name> over the
 # base, so a second store, tenant or region overrides only what differs.
 # The base conf sets the shared values (MAC_HOST, REPO, APP_ID); the profile

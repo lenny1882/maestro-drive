@@ -11,12 +11,15 @@ gives version and build only. The fingerprint is whichever of those four the
 platform answered, so a rebuild or reinstall on a simulator changes it, and on
 a phone only a new version or build number does.
 
-`confirm` is run by the user, through bin/confirm-build.sh, and writes
-~/.local/state/maestro-drive/builds/<app-id>@<device>.json. Claude cannot write
-there: sandboxed Bash cannot write under home, and install.sh adds a Claude
-Code permission rule that refuses the Write and Edit tools on that folder
-(item 185). `check` is run by driver.sh before a journey, in a Claude session,
-and exits 6 naming what differs and the command for the user to run.
+`confirm` runs through bin/confirm-build.sh: from the user's terminal, or from a
+Claude session when the user's own message names the build (item 194), with
+the user's words as the note. It writes $MD_BUILDS_DIR/<app-id>@<device>.json;
+config.sh sets that to <project>/.maestro-drive-state/builds, a folder that
+ignores itself in git. A confirmation written before item 194, under
+~/.local/state/maestro-drive/builds/, is still read when the project has none.
+`check` is run by driver.sh and flow.sh before a run, in a Claude session: it
+prints the build and its note when it matches, and exits 6 naming what differs
+when it does not.
 """
 import json
 import os
@@ -25,12 +28,27 @@ import sys
 import time
 
 KEYS = ("container", "epoch", "version", "build")
-DIR = os.path.join(os.path.expanduser("~"), ".local", "state", "maestro-drive", "builds")
+OLD_DIR = os.path.join(os.path.expanduser("~"), ".local", "state", "maestro-drive", "builds")
+DIR = os.environ.get("MD_BUILDS_DIR") or OLD_DIR
+
+
+def name(app, dev):
+    safe = lambda s: re.sub(r"[^A-Za-z0-9_.-]", "_", s)
+    return "%s@%s.json" % (safe(app), safe(dev))
 
 
 def path(app, dev):
-    safe = lambda s: re.sub(r"[^A-Za-z0-9_.-]", "_", s)
-    return os.path.join(DIR, "%s@%s.json" % (safe(app), safe(dev)))
+    return os.path.join(DIR, name(app, dev))
+
+
+def load(app, dev):
+    """The confirmation for app on dev: the project's, else one from before item 194."""
+    for d in (DIR, OLD_DIR):
+        try:
+            return json.load(open(os.path.join(d, name(app, dev))))
+        except Exception:
+            continue
+    return None
 
 
 def read_info(text):
@@ -55,17 +73,17 @@ def describe(info):
 def check(app, dev, text):
     info = read_info(text)
     tail = ("\nThe user chooses the build. Tell the user what is installed (above) and ask\n"
-            "which build and branch they want tested; they confirm it in their own\n"
-            "terminal, or as a `!` command, with:\n\n  DEV=%s %s\n\n"
-            "Do not build, install or drive anything until they have.\n"
+            "which build they want tested. When their own message names it, record it\n"
+            "with their words, verbatim:\n\n  DEV=%s %s --said '<the user's words>'\n\n"
+            "Never confirm a build the user has not named. Do not build, install or\n"
+            "drive anything until it is confirmed.\n"
             % (dev, "~/.claude/skills/maestro-drive/bin/confirm-build.sh"))
     if not info:
         sys.stderr.write("Blocked: cannot read the build installed on %s, so cannot check it "
                          "against the one the user confirmed.\n%s" % (dev, tail))
         return 6
-    try:
-        conf = json.load(open(path(app, dev)))
-    except Exception:
+    conf = load(app, dev)
+    if conf is None:
         sys.stderr.write("Blocked: no build is confirmed for %s on %s.\nInstalled: %s.\n%s"
                          % (app, dev, describe(info), tail))
         return 6
@@ -78,6 +96,8 @@ def check(app, dev, text):
                             (" — " + conf["note"]) if conf.get("note") else "",
                             describe(info), ", ".join(diff), tail))
         return 6
+    print("build: %s — confirmed %s%s" % (describe(info), conf.get("at", "?"),
+                                         (": " + conf["note"]) if conf.get("note") else ""))
     return 0
 
 
@@ -88,7 +108,13 @@ def confirm(app, dev, note, text):
                          "is it installed?\n" % (app, dev))
         return 1
     os.makedirs(DIR, exist_ok=True)
+    if os.environ.get("MD_BUILDS_DIR"):
+        ign = os.path.join(os.path.dirname(DIR.rstrip(os.sep)), ".gitignore")
+        if not os.path.exists(ign):
+            with open(ign, "w") as f:
+                f.write("*")
     rec = {"app": app, "device": dev, "fingerprint": info, "note": note,
+           "by": os.environ.get("MD_CONFIRM_BY") or "terminal",
            "at": time.strftime("%Y-%m-%d %H:%M")}
     with open(path(app, dev), "w") as f:
         json.dump(rec, f, indent=1)

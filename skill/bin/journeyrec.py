@@ -119,12 +119,14 @@ def apply(e):
 
 def confirmed(app, dev):
     safe = lambda s: re.sub(r"[^A-Za-z0-9_.-]", "_", s)
-    p = os.path.join(os.path.expanduser("~"), ".local", "state", "maestro-drive", "builds",
-                     "%s@%s.json" % (safe(app), safe(dev)))
-    try:
-        return json.load(open(p)).get("fingerprint") or None
-    except Exception:
-        return None
+    old = os.path.join(os.path.expanduser("~"), ".local", "state", "maestro-drive", "builds")
+    for d in (os.environ.get("MD_BUILDS_DIR") or old, old):
+        try:
+            return json.load(open(os.path.join(d, "%s@%s.json" % (safe(app), safe(dev))))).get(
+                "fingerprint") or None
+        except Exception:
+            continue
+    return None
 
 
 def journeys(jdir):
@@ -160,7 +162,10 @@ def status(jdir, app):
             kind = ("promoted" if pr and pr.get("hash") == h
                     else "changed since promotion" if pr else "not promoted")
         st, e = state(data.get("fitness", {}).get(name, {}), h, app)
-        where = ("  (%s, %s)" % (e.get("device", "?"), e.get("at", "?"))) if e else ""
+        fp = (e or {}).get("fingerprint", {})
+        build = (", %s (%s)" % (fp.get("version", "?"), fp.get("build", "?"))
+                 if fp.get("version") or fp.get("build") else "")
+        where = ("  (%s, %s%s)" % (e.get("device", "?"), e.get("at", "?"), build)) if e else ""
         rows.append((name, kind, st + where))
     if not rows:
         print("no journeys in %s" % jdir)
