@@ -91,7 +91,7 @@ if [ "$LINK" = localNetwork ]; then
   :   # started below, after the wake, with the address the wake leaves
 elif ! pgrep -f "iproxy.py $UDID $PORT\$" >/dev/null 2>&1; then
   pkill -f "iproxy.py $UDID " 2>/dev/null
-  nohup python3 "$HERE/iproxy.py" "$UDID" "$PORT" > "$WORK/iproxy-$PORT.log" 2>&1 &
+  MD_IPROXY_STAMP="$WORK/iproxy-$PORT.used" nohup python3 "$HERE/iproxy.py" "$UDID" "$PORT" > "$WORK/iproxy-$PORT.log" 2>&1 &
   sleep 2
   grep -q forwarding "$WORK/iproxy-$PORT.log" 2>/dev/null || {
     echo "forwarder did not bind:" >&2; cat "$WORK/iproxy-$PORT.log" >&2; exit 1; }
@@ -109,7 +109,7 @@ if [ "$LINK" = localNetwork ]; then
   set -- $(_link); TUNNEL=${2:-}
   [ -n "$TUNNEL" ] || { echo "the tunnel address went away after the wake — is the phone still on wifi?" >&2; exit 1; }
   pkill -f "iproxy.py $UDID " 2>/dev/null; sleep 1
-  nohup python3 "$HERE/iproxy.py" "$UDID" "$PORT" --tunnel "$TUNNEL" > "$WORK/iproxy-$PORT.log" 2>&1 &
+  MD_IPROXY_STAMP="$WORK/iproxy-$PORT.used" nohup python3 "$HERE/iproxy.py" "$UDID" "$PORT" --tunnel "$TUNNEL" > "$WORK/iproxy-$PORT.log" 2>&1 &
   sleep 2
   grep -q forwarding "$WORK/iproxy-$PORT.log" 2>/dev/null || {
     echo "forwarder did not bind:" >&2; cat "$WORK/iproxy-$PORT.log" >&2; exit 1; }

@@ -103,7 +103,7 @@ for m in ios ios-device android; do
   for v in claim devices boot shutdown install installed-info container \
            data-container prefs-read prefs-flush orientations screenshot \
            driver-up driver-down driver-scan uninstall locked last-used \
-           capture-cmd launch kill; do
+           capture-cmd launch kill driver-idle; do
     printf '%s\n' "$have" | drain_grep -qx "$v" || miss="$miss $v"
   done
   [ -z "$miss" ] && ok "runners/$m/platform.sh answers every contract verb" \
@@ -1866,18 +1866,23 @@ srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(8)
 os.environ["USBMUXD_SOCKET"] = "127.0.0.1:%d" % srv.getsockname()[1]
 threading.Thread(target=lambda: [threading.Thread(target=serve, args=(srv.accept()[0],), daemon=True).start() for _ in iter(int, 1)], daemon=True).start()
 s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+stamp = os.path.join(os.environ.get("TMPDIR", "/tmp"), "iproxy-stamp-%d" % os.getpid())
+os.environ["MD_IPROXY_STAMP"] = stamp
 p = subprocess.Popen([sys.executable, sys.argv[1], "PHONE", str(port)], stdout=subprocess.PIPE, text=True, env=os.environ)
 p.stdout.readline()                      # "forwarding ...": it has looked up id 5
 cur["id"] = 8                            # the phone reconnects
 c = socket.create_connection(("127.0.0.1", port), timeout=5)
 c.sendall(b"ping"); got = c.recv(10)
 print("echo:", got.decode(errors="replace"))
+print("stamped:", os.path.exists(stamp))
 p.terminate(); p.wait()
 print(p.stdout.read().strip())
 PY
 )
 case "$fwd_out" in *"echo: ping"*) ok "a connection after a reconnect reaches the phone's new device id" ;;
   *) no "a connection after a reconnect reaches the phone's new device id" "got: $fwd_out" ;; esac
+case "$fwd_out" in *"stamped: True"*) ok "the forwarder stamps MD_IPROXY_STAMP on a connection (item 112)" ;;
+  *) no "the forwarder stamps MD_IPROXY_STAMP on a connection (item 112)" "got: $fwd_out" ;; esac
 case "$fwd_out" in *"device id 5 -> 8 (reconnected)"*) ok "the forwarder says the id changed" ;;
   *) no "the forwarder says the id changed" "got: $fwd_out" ;; esac
 
@@ -2793,6 +2798,22 @@ for _d in A0000001-0000-4000-8000-000000000001 00008020-000A11B22C33D44E; do
     && ok "exactly one of ios / ios-device claims $_d" \
     || no "exactly one of ios / ios-device claims $_d" "ios=$_a ios-device=$_b"
 done
+
+# driver-idle: the seconds since the phone's forwarder last carried a connection
+# (item 112), from the stamp iproxy.py sets, else the log it writes at start.
+DI="$TMP/didle"; mkdir -p "$DI"; : > "$DI/iproxy-22187.log"; touch -d '2 hours ago' "$DI/iproxy-22187.log"
+out=$(RDIR="$DI" sh "$RS/ios-device/platform.sh" driver-idle PHONE 22187); rc=$?
+[ "$rc" = 0 ] && [ "$out" -ge 7190 ] 2>/dev/null && [ "$out" -le 7300 ] \
+  && ok "ios-device driver-idle falls back to the forwarder's log time" || no "ios-device driver-idle falls back to the forwarder's log time" "rc=$rc: $out"
+: > "$DI/iproxy-22187.used"
+out=$(RDIR="$DI" sh "$RS/ios-device/platform.sh" driver-idle PHONE 22187); rc=$?
+[ "$rc" = 0 ] && [ "$out" -le 5 ] 2>/dev/null \
+  && ok "ios-device driver-idle reads the use stamp first" || no "ios-device driver-idle reads the use stamp first" "rc=$rc: $out"
+RDIR="$DI" sh "$RS/ios-device/platform.sh" driver-idle PHONE 22999 >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && ok "ios-device driver-idle with no forwarder files exits 1" || no "ios-device driver-idle with no forwarder files exits 1" "rc=$rc"
+grep -q 'MD_IPROXY_STAMP="$WORK/iproxy-$PORT.used" nohup python3 "$HERE/iproxy.py" "$UDID" "$PORT" >' "$RS/ios-device/deviceup.sh" \
+  && [ "$(grep -c 'MD_IPROXY_STAMP=' "$RS/ios-device/deviceup.sh")" = 2 ] \
+  && ok "deviceup.sh starts both forwarders with the use stamp" || no "deviceup.sh starts both forwarders with the use stamp" "missing"
 
 # The verbs a phone genuinely cannot answer. They exit 2 and say why, because a
 # missing container is not a failure to read one — and the consequence, that
@@ -5785,13 +5806,13 @@ out=$(lg PEER LABEL_GUARD=off); rc=$?
 # none of those was left by a session that has gone, and stopped every session
 # until the user cleared it by hand (3 Dec 2026, cyan · 776bb15 on the iPhone 11).
 mkdir -p "$LG/sessions" "$LG/mods/stubp"
-printf '#!/bin/sh\n[ "$1" = driver-scan ] && [ -n "${STUB_DRIVER:-}" ] && echo "$STUB_DRIVER 22090 4242"\nexit 0\n' \
+printf '#!/bin/sh\n[ "$1" = driver-scan ] && [ -n "${STUB_DRIVER:-}" ] && echo "$STUB_DRIVER 22090 4242"\n[ "$1" = driver-idle ] && { [ -n "${STUB_IDLE:-}" ] || exit 2; echo "$STUB_IDLE"; }\nexit 0\n' \
   > "$LG/mods/stubp/platform.sh"
 STALE=STALE0000; cp "$LG/labels/PEER" "$LG/labels/$STALE"
 if [ "$(date -d '2 hours ago' +%Y-%m-%d)" = "$(date +%Y-%m-%d)" ]; then
   touch -d '2 hours ago' "$LG/labels/$STALE"
   out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp); rc=$?
-  [ "$rc" = 0 ] && grep -q "carries a label from cyan · d978fd3.*taking the device" <<< "$out" \
+  [ "$rc" = 0 ] && grep -q "carries a label from cyan · d978fd3.*no driver in use: taking the device" <<< "$out" \
     && ok "a peer's label from today, 2 h old, with no running session and no driver, is taken and said so" \
     || no "a peer's label from today, 2 h old, with no running session and no driver, is taken and said so" "rc=$rc: $out"
   printf '{"pid":1,"sessionId":"d978fd3e-0000-4000-8000-000000000000","status":"idle"}\n' > "$LG/sessions/1.json"
@@ -5801,9 +5822,18 @@ if [ "$(date -d '2 hours ago' +%Y-%m-%d)" = "$(date +%Y-%m-%d)" ]; then
     || no "the same label refuses while its session is running on this machine" "rc=$rc: $out"
   rm -f "$LG/sessions/1.json"
   out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp STUB_DRIVER=$STALE); rc=$?
-  [ "$rc" = 1 ] && grep -q 'live driver, on port 22090' <<< "$out" \
-    && ok "the same label refuses while the device has a live driver" \
-    || no "the same label refuses while the device has a live driver" "rc=$rc: $out"
+  [ "$rc" = 1 ] && grep -q 'driver in use, on port 22090' <<< "$out" \
+    && ok "the same label refuses while the device has a driver up and the platform cannot say when it was used" \
+    || no "the same label refuses while the device has a driver up and the platform cannot say when it was used" "rc=$rc: $out"
+  out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp STUB_DRIVER=$STALE STUB_IDLE=120); rc=$?
+  [ "$rc" = 1 ] && grep -q 'driver in use, on port 22090' <<< "$out" \
+    && ok "the same label refuses while its driver was used 2 min ago" \
+    || no "the same label refuses while its driver was used 2 min ago" "rc=$rc: $out"
+  # cyan's forwarder on the iPhone 11 ran for six hours after its session ended.
+  out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp STUB_DRIVER=$STALE STUB_IDLE=22000); rc=$?
+  [ "$rc" = 0 ] && grep -q 'no driver in use: taking the device' <<< "$out" \
+    && ok "a driver left up but unused for 6 h does not hold the label" \
+    || no "a driver left up but unused for 6 h does not hold the label" "rc=$rc: $out"
   out=$(lg $STALE RMODS="$LG/mods" PLATFORM=stubp LABEL_STALE_AFTER=99999); rc=$?
   [ "$rc" = 1 ] && grep -q 'min ago' <<< "$out" \
     && ok "the same label refuses while it is younger than LABEL_STALE_AFTER" \

@@ -511,7 +511,8 @@ _label_by() {
 #   * a session on this machine whose id starts with the label's is running:
 #     Claude Code keeps a file per running session in ~/.claude/sessions
 #     (MD_SESSIONS_DIR), naming its id, and removes it when the session ends;
-#   * the device has a live driver (the platform's driver-scan);
+#   * the device has a driver in use: up (the platform's driver-scan) and, where
+#     the platform can say (driver-idle), used within $LABEL_STALE_AFTER;
 #   * the label was written less than $LABEL_STALE_AFTER ago (1 h), the wall's
 #     own threshold. This covers a session on another machine, which the first
 #     test cannot see, for as long as the wall would show its tile as live.
@@ -538,7 +539,7 @@ _label_session_live() {  # _label_session_live <by>: 0 when its session runs her
 }
 
 _label_guard() {  # _label_guard <udid>
-  local udid=${1:?_label_guard <udid>} mine row day today by name age drv why
+  local udid=${1:?_label_guard <udid>} mine row day today by name age drv idle why
   [ "${LABEL_GUARD:-on}" = off ] && return 0
   mine=$(_label_by)
   # One round trip: the label's date and age, the Mac's date, and the two
@@ -556,13 +557,20 @@ printf '%s|%s|%s|%s|%s\n' \"\$(date -r \"\$L\" +%Y-%m-%d 2>/dev/null)\" \"\$(dat
   [ -n "$day" ] && [ "$day" = "$today" ] || return 0
   # The driver is asked for only here, a second round trip, when a peer's label
   # from today is not otherwise known to be live.
+  # A driver that is up counts only if it has been used within
+  # LABEL_STALE_AFTER, where the platform can say (`driver-idle`): a forwarder
+  # outlives the session that started it, and cyan's ran unused for six hours.
   _label_session_live "$by" ||
     drv=$(_ssh "sh '$PLATFORM_SH' driver-scan" 2>/dev/null | awk -v d="$udid" '$1==d{print $2; exit}')
+  if [ -n "$drv" ]; then
+    idle=$(_ssh "RDIR='$RDIR' sh '$PLATFORM_SH' driver-idle '$udid' '$drv'" 2>/dev/null) &&
+      [ "$idle" -ge "$LABEL_STALE_AFTER" ] 2>/dev/null && drv=
+  fi
   if _label_session_live "$by"; then why="its session is running on this machine"
-  elif [ -n "$drv" ]; then why="the device has a live driver, on port $drv"
+  elif [ -n "$drv" ]; then why="the device has a driver in use, on port $drv"
   elif [ "${age:-0}" -lt "$LABEL_STALE_AFTER" ] 2>/dev/null; then why="it was written $(( ${age:-0} / 60 )) min ago"
   else
-    echo "$udid carries a label from $by${name:+ (named $name)}, $(( age / 3600 )) h old, whose session is not running here and which has no driver: taking the device." >&2
+    echo "$udid carries a label from $by${name:+ (named $name)}, $(( age / 3600 )) h old, whose session is not running here and which has no driver in use: taking the device." >&2
     return 0
   fi
   echo "$udid is labelled by another session today: $by${name:+ (named $name)}; $why." >&2

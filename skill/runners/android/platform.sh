@@ -512,6 +512,12 @@ capture-cmd)
   exit 0
   ;;
 
+driver-idle)
+  # Exit 2: this platform cannot say when its driver was last used, so the
+  # label guard counts a driver that is up as in use (BACKLOG item 112).
+  exit 2
+  ;;
+
 launch|kill)
   # Exit 2: this platform launches and stops an app through the driver, which
   # is what bin/driver.sh does on this answer. runners/ios-device has its own

@@ -631,6 +631,14 @@ age read tries GNU `stat -c` before BSD `stat -f`, since GNU's `-f` succeeds wit
 tests, which failed before. `_label_default`'s age read has the BSD-first order still; it matters only under
 `TRANSPORT=local` on Linux.
 
+**Then: a driver that is up is not one in use.** cyan's forwarder for the iPhone 11 (`iproxy.py`, port 22187)
+had run since 16:53 with nothing connecting, so the guard still counted cyan as live. `iproxy.py` now sets the
+time on `MD_IPROXY_STAMP` (`$RDIR/iproxy-<port>.used`, from `deviceup.sh`) on every connection, and the
+platform verb `driver-idle <id> <port>` gives the seconds since (ios-device; the forwarder's log time for one
+started before the stamp). A driver idle for `LABEL_STALE_AFTER` or more no longer holds a label; a platform
+that cannot say (`driver-idle` exit 2: ios, android) keeps counting an up driver as in use. Twelve tests, which
+failed before.
+
 ## 113. The ssh transport only reaches a Mac; a remote Linux box with an Android emulator cannot be driven — **OPEN**
 
 **What.** The Android runner works on the machine running the skill (items 94,

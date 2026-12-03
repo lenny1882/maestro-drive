@@ -140,6 +140,22 @@ driver-scan)
   exit 0
   ;;
 
+driver-idle)
+  # Seconds since the forwarder on <port> last carried a connection: the time
+  # on the stamp deviceup.sh asks iproxy.py to set (MD_IPROXY_STAMP), or, for a
+  # forwarder started before the stamp existed, its log's, written once at
+  # start. The label guard reads it (BACKLOG item 112): a forwarder outlives the
+  # session that started it, so a driver that is up is not proof that anyone is
+  # using it. Exit 1 when neither file is there.
+  _port=${2:?driver-idle <id> <port>}; _rd=${RDIR:-/tmp/maestro-mac}
+  for _f in "$_rd/iproxy-$_port.used" "$_rd/iproxy-$_port.log"; do
+    [ -e "$_f" ] || continue
+    _m=$(stat -f %m "$_f" 2>/dev/null) || _m=$(stat -c %Y "$_f")
+    echo $(( $(date +%s) - _m )); exit 0
+  done
+  exit 1
+  ;;
+
 installed-info)
   # A phone gives version and build and NOTHING ELSE — devicectl's app record
   # carries bundleIdentifier, version, bundleVersion and a containerAccessible

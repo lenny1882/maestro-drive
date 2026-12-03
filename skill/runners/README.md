@@ -131,6 +131,7 @@ One executable, `runners/<name>/platform.sh`. All of it runs on the Mac except
 | `driver-up <id> <port>` | start a Maestro driver for that device on that port | `remote/driverup.sh`, `remote/deviceup.sh` |
 | `driver-down <id>` | stop it | `drivers.sh down` |
 | `driver-scan` | the live map: `<id> <port> <pid>` per line | `_driver_scan` in `bin/lib.sh` |
+| `driver-idle <id> <port>` | seconds since the driver on that port last carried a request; exit 1 when unknown, exit 2 when the platform cannot say. The label guard counts a driver idle for `LABEL_STALE_AFTER` as unused (item 112) | nothing; an up driver counted as in use |
 | `uninstall <id> <app-id>` | remove the app and its data; already-absent is not a failure | `simctl uninstall` in `bin/driver.sh` |
 | `locked <id>` | 0 locked, 1 not, 2 the question does not apply | the `devicectl lockState` check in `bin/driver.sh` |
 | `last-used` | `<id>\|<yyyymmdd>\|<human>\|<today>` per booted device, in one call, for `rig reap` | the CoreSimulator container walk in `bin/drivers.sh` |

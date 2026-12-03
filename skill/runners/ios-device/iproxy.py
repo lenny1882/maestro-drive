@@ -107,8 +107,17 @@ if TUNNEL:
     print("forwarding 127.0.0.1:%d -> tunnel [%s] port %d" % (LPORT, TUNNEL, DPORT), flush=True)
 else:
     print("forwarding 127.0.0.1:%d -> device %d port %d" % (LPORT, did, DPORT), flush=True)
+# MD_IPROXY_STAMP names a file whose time is set on every connection carried,
+# so the label guard can tell a driver in use from one left running by a session
+# that has ended (BACKLOG item 112): the process alone says nothing about that.
+STAMP = os.environ.get("MD_IPROXY_STAMP")
 while True:
     c, _ = srv.accept()
+    if STAMP:
+        try:
+            open(STAMP, "a").close(); os.utime(STAMP)
+        except OSError:
+            pass
     try:
         if TUNNEL:
             d = connect_tunnel()
