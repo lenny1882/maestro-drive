@@ -24,7 +24,8 @@ a way round. Where a rule names no hook, it is yours to keep.
 1. **Drive only through journey files in the project.** A journey states the
    screen it starts on with its first `expect`. Before driving a screen, find
    the journey that starts there and run it with `driver.sh script`; if none
-   does, write one in the project's journey directory. *Enforced* (items 180,
+   does, write a draft with `journey.sh new <name> <start-pattern>` and run
+   it (`driver.sh script drafts/<name>.journey`). *Enforced* (items 180,
    184): an action verb on `driver.sh`'s command line, `script --steps`, a
    journey in a temp directory or another project, and calls straight at the
    driver or relay ports are refused. Reading the screen never is.
@@ -34,7 +35,14 @@ a way round. Where a rule names no hook, it is yours to keep.
    failure prints the screen and the journeys whose first `expect` matches it.
    Tell the user, in one message: the journey and line, the error, what the
    screen shows, and which journey would pick up from there. Do not restart
-   the app, read source, or write a script to get past it.
+   the app, read source, or write a script to get past it. A **draft**
+   (under `drafts/` in the journey directory) is the exception: its failure
+   does not lock, so a new screen can be worked out one run at a time (item
+   191). Only the user promotes a draft, with `bin/promote.sh <name>`, which
+   runs it on the confirmed build and promotes it only on a full pass; ask
+   them once it passes. `journey.sh status` lists each journey as promoted,
+   draft, changed since promotion or not promoted, and whether it last passed
+   on the confirmed build, passed on an older build only, failed or never ran.
 3. **Ask the user for what only the user can decide, and nothing else.** The
    build and branch under test, which device, and what to do after a failure
    are the user's: ask before acting on any of them, even when the answer
@@ -654,9 +662,28 @@ edit read as an edit that did not help, and the next thing anybody did was
 re-run the journey and take the result as a fact about the app.
 
 **A variant is a file too.** `script --steps` still exists for this toolkit's
-tests, but the hook refuses it from a session (item 180): a variant is a new
-journey in the project, run with `script`, and kept or deleted once it has
-answered the question.
+tests, but the hook refuses it from a session (item 180): a variant is a draft
+in the project, run with `script`, and kept or deleted once it has answered the
+question.
+
+**New and repaired journeys start as drafts** (item 191):
+
+```sh
+$SKILL/bin/journey.sh new 15-edit-basket '^Basket$'   # writes drafts/15-edit-basket.journey
+$SKILL/bin/driver.sh script drafts/15-edit-basket.journey
+$SKILL/bin/journey.sh draft 03-add                     # copy a promoted journey to repair it
+$SKILL/bin/journey.sh status                           # kind and last result of every journey
+```
+
+A draft includes a promoted journey by its bare name (`include 00-login.journey`),
+so it reaches its start screen the way the rest do and needs no change when
+promoted. When a draft passes in full, tell the user and give them the command;
+promotion is theirs, and the hook refuses it from a session:
+
+```sh
+~/.claude/skills/maestro-drive/bin/promote.sh 15-edit-basket            # new
+~/.claude/skills/maestro-drive/bin/promote.sh 03-add --replace          # repaired
+```
 
 Format, the failure output, and a worked six-file example:
 `reference/journeys.md`.
@@ -821,7 +848,7 @@ fix it yourself.
 | --- | --- |
 | `bin/init.sh` | detect candidates, write `.maestro-drive.conf`, lay out `maestro/` |
 | `bin/notes.sh` | create, locate, append to or archive the project's app notes |
-| `bin/journey.sh` | edit a journey with a replace that fails loudly when it does not match |
+| `bin/journey.sh` | edit a journey with a replace that fails loudly when it does not match; `new`, `draft`, `status` |
 | `bin/secrets.sh` | has a credential from the conf escaped into a committed file? |
 | `bin/update-notice.sh` | runs when this skill loads: once per session, says if Maestro or this toolkit has a newer release |
 | `bin/docs-check.sh` | is the bundled docs mirror still the installed version? |
@@ -842,6 +869,8 @@ fix it yourself.
 | `bin/preflight.sh` | one SSH call: repo, is the installed app the code under test, driver, dev session, the confirmed build |
 | `bin/confirm-build.sh` | run by the user: confirms the installed build as the one journeys may run on (item 182) |
 | `bin/unlock.sh` | run by the user: lists and clears journey locks (item 181) |
+| `bin/promote.sh` | run by the user: runs a draft on the confirmed build and promotes it on a full pass (item 191) |
+| `bin/journeyrec.py` | the journey record: results by content hash, promotions, `journey.sh status` (item 191) |
 | `bin/publish.sh` | republish the app's debug endpoint after a restart |
 | `bin/runner.sh` | which framework and platform modules are in use — `which`, `detect` |
 | `bin/net.sh` | what the app requested and what came back |

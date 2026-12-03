@@ -255,6 +255,30 @@ wrong assumption fails on the line that caused it rather than three steps
 later. And put the state reset in its own file: relaunching an app usually
 restores its session rather than clearing it.
 
+## Drafts, promotion and the record
+
+A new journey, or one being repaired, is a **draft**: a file under `drafts/` in
+the journey directory (BACKLOG item 191).
+
+- `journey.sh new <name> <start-pattern>` writes `drafts/<name>.journey`, opening
+  with `expect` on the start screen. `journey.sh draft <name>` copies a promoted
+  journey into `drafts/` to repair it.
+- A failed draft does not lock the session; a promoted journey's failure does
+  (item 181), including one a draft includes.
+- `include <name>` looks beside the including file first, then in the journey
+  directory, so a draft includes promoted journeys by bare name and works
+  unchanged once promoted.
+- Only the user promotes, with `bin/promote.sh <name>` (or `--replace` over a
+  promoted journey of that name). It checks the installed build is the one they
+  confirmed, runs the draft, and only on a full pass moves it out of `drafts/`
+  and records the promotion with the file's hash.
+- Every top-level journey run records its result against the file's hash and the
+  build on the device. `journey.sh status` lists each journey's kind (`draft`,
+  `promoted`, `changed since promotion`, `not promoted`) and state (`passed on
+  the confirmed build`, `passed on an older build only`, `failed`, `never run`).
+  Editing a journey clears its state until it runs again. The hash covers the
+  file itself, not what it includes.
+
 ## When a journey is wrong, fix the journey
 
 A journey that is known-wrong and left in place is worse than none. It still gets

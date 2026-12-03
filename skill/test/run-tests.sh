@@ -5891,5 +5891,135 @@ MD_LOCK_DIR="$LK" bash "$REPO/bin/unlock.sh" s-fail >/dev/null 2>&1
 [ "$(lpre s-fail Bash "$D tapon '^SUBMIT\$'")" = 0 ] \
   && ok "once cleared, the session drives again" || no "once cleared, the session drives again" "refused"
 
+
+echo
+echo "draft journeys: exploring without a lock, promotion by the user, a fitness record (item 191)"
+DJ="$TMP/dj/maestro/journeys"; mkdir -p "$DJ/drafts"
+# A draft's failure writes no lock; a promoted journey's failure still does,
+# including one a draft includes to reach its starting screen.
+lpost s-draft "$D script drafts/new-thing.journey" "journey: FAILED at $DJ/drafts/new-thing.journey:3 — tapon \"^Nope\$\""
+[ -e "$LK/s-draft" ] && no "a failed draft writes no lock" "locked" || ok "a failed draft writes no lock"
+lpost s-draftinc "$D script drafts/new-thing.journey" "journey: FAILED at $DJ/00-login.journey:4 — tapon \"^SUBMIT\$\""
+[ -e "$LK/s-draftinc" ] && ok "a promoted journey failing inside a draft still locks" \
+  || no "a promoted journey failing inside a draft still locks" "no lock"
+rm -f "$LK/s-draftinc"
+[ "$(lpre s-ok Bash "bash ~/.claude/skills/maestro-drive/bin/promote.sh new-thing")" = 2 ] \
+  && ok "a Bash call naming promote.sh is refused" || no "a Bash call naming promote.sh is refused" "passed"
+
+# journey.sh new writes a draft that starts by stating its screen.
+JS="$REPO/bin/journey.sh"
+out=$(JOURNEY_DIR="$DJ" bash "$JS" new basket-edit '^Basket$' 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -qx 'expect "^Basket\$"' "$DJ/drafts/basket-edit.journey"; } \
+  && ok "journey.sh new writes drafts/<name>.journey opening with expect" \
+  || no "journey.sh new writes drafts/<name>.journey opening with expect" "rc=$rc: $out"
+JOURNEY_DIR="$DJ" bash "$JS" new basket-edit '^Basket$' >/dev/null 2>&1 \
+  && no "journey.sh new refuses a draft that exists" "it wrote" || ok "journey.sh new refuses a draft that exists"
+printf 'expect "^Home$"\n' > "$DJ/00-login.journey"
+JOURNEY_DIR="$DJ" bash "$JS" new 00-login '^Home$' >/dev/null 2>&1 \
+  && no "journey.sh new refuses a name a promoted journey has" "it wrote" \
+  || ok "journey.sh new refuses a name a promoted journey has"
+JOURNEY_DIR="$DJ" bash "$JS" draft 00-login >/dev/null 2>&1
+cmp -s "$DJ/00-login.journey" "$DJ/drafts/00-login.journey" \
+  && ok "journey.sh draft copies a promoted journey into drafts for repair" \
+  || no "journey.sh draft copies a promoted journey into drafts for repair" "$(ls "$DJ/drafts")"
+rm -f "$DJ/drafts/00-login.journey"
+
+# A draft includes a promoted journey by its bare name.
+DB2="$TMP/dbin191"; cp -r "$DBIN" "$DB2"; cp "$REPO/bin/journeyrec.py" "$REPO/bin/buildgate.py" "$DB2/"
+sed -i 's|JOURNEY_DIR=/tmp/none|JOURNEY_DIR=${JOURNEY_DIR:-/tmp/none}|' "$DB2/lib.sh"
+# The build gate runs in a session: this stub reports an installed build, and the
+# session's HOME carries the user's confirmation of it.
+printf '%s\n' "_ssh(){ case \"\$*\" in *installed-info*) printf 'container=/c\\nepoch=7\\n' ;; esac; return 0; }" >> "$DB2/lib.sh"
+echo '_dev(){ printf "%s" "$DEV"; }' >> "$DB2/lib.sh"
+echo 'PLATFORM_SH=/tmp/none/platform.sh' >> "$DB2/lib.sh"
+printf 'container=/c\nepoch=7\n' | HOME="$TMP/fh-s" python3 "$REPO/bin/buildgate.py" confirm test.app stub x >/dev/null
+printf 'log base reached\n' > "$DJ/base.journey"
+printf 'include base.journey\nlog after\n' > "$DJ/drafts/uses-base.journey"
+out=$(PATH="$TMP/stub:$PATH" FIXTURE="$FIX/iphone-portrait-keyboard-up.json" JOURNEY_DIR="$DJ" \
+      HOME="$TMP/fh" bash "$DB2/driver.sh" script drafts/uses-base.journey 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q 'base reached' <<< "$out"; } \
+  && ok "a draft's include of a bare name finds the promoted journey" \
+  || no "a draft's include of a bare name finds the promoted journey" "rc=$rc: $out"
+
+# The fitness record. Outside a session driver.sh writes it directly; in a
+# session it leaves a marker the hook writes from (the sandbox cannot write home).
+st=$(HOME="$TMP/fh" python3 "$REPO/bin/journeyrec.py" status "$DJ" test.app 2>&1)
+grep -qE '^drafts/uses-base\.journey +draft +passed' <<< "$st" \
+  && ok "a full pass outside a session is recorded" || no "a full pass outside a session is recorded" "$st"
+FM="$TMP/fmarks"; mkdir -p "$FM"
+out=$(PATH="$TMP/stub:$PATH" FIXTURE="$FIX/iphone-portrait-keyboard-up.json" JOURNEY_DIR="$DJ" \
+      HOME="$TMP/fh-s" CLAUDE_CODE_SESSION_ID=s-fit MD_FITNESS_DIR="$FM" \
+      bash "$DB2/driver.sh" script base.journey 2>&1); rc=$?
+[ -n "$(ls "$FM" 2>/dev/null)" ] && [ ! -d "$TMP/fh-s/.local/state/maestro-drive/journeys" ] \
+  && ok "in a session the pass goes to a marker, not to the state folder" \
+  || no "in a session the pass goes to a marker, not to the state folder" "rc=$rc marks=$(ls "$FM") $out"
+python3 -c 'import json,sys; print(json.dumps({"session_id":"s-fit","cwd":"/p","tool_name":"Bash","tool_input":{"command":"driver.sh script base.journey"},"tool_response":{"stdout":"  ok","stderr":""}}))' \
+  | HOME="$TMP/fh-s" MD_LOCK_DIR="$LK" MD_FAILED_DIR="$LF" MD_FITNESS_DIR="$FM" bash "$LOCKH" post >/dev/null 2>&1
+st=$(HOME="$TMP/fh-s" python3 "$REPO/bin/journeyrec.py" status "$DJ" test.app 2>&1)
+grep -qE '^base\.journey +not promoted +passed' <<< "$st" && [ -z "$(ls "$FM")" ] \
+  && ok "the hook writes the session's marker into the record and removes it" \
+  || no "the hook writes the session's marker into the record and removes it" "$st | $(ls "$FM")"
+
+# The four states, against the build the user confirmed for the device.
+RJ="$TMP/rj/maestro/journeys"; mkdir -p "$RJ"; RH="$TMP/rh"
+for n in cur old bad never; do printf 'log %s\n' "$n" > "$RJ/$n.journey"; done
+printf 'container=/c\nepoch=200\nversion=1\nbuild=2\n' | HOME="$RH" python3 "$REPO/bin/buildgate.py" confirm test.app devA x >/dev/null
+rec(){ HOME="$RH" python3 "$REPO/bin/journeyrec.py" record "$RJ" "$RJ/$1.journey" test.app devA "$2" "$3"; }
+rec cur pass 'container=/c epoch=200 version=1 build=2'
+rec old pass 'container=/c epoch=100 version=1 build=1'
+rec bad pass 'container=/c epoch=200 version=1 build=2'; rec bad fail 'container=/c epoch=200 version=1 build=2'
+st=$(HOME="$RH" python3 "$REPO/bin/journeyrec.py" status "$RJ" test.app 2>&1)
+for want in 'cur\.journey .* passed on the confirmed build' 'old\.journey .* passed on an older build only' \
+            'bad\.journey .* failed' 'never\.journey .* never run'; do
+  grep -qE "^$want" <<< "$st" && ok "status: $want" || no "status: $want" "$st"
+done
+printf 'log cur edited\n' > "$RJ/cur.journey"
+st=$(HOME="$RH" python3 "$REPO/bin/journeyrec.py" status "$RJ" test.app 2>&1)
+grep -qE '^cur\.journey .* never run' <<< "$st" \
+  && ok "an edited journey's old passes do not count" || no "an edited journey's old passes do not count" "$st"
+
+# promote.sh, run by the user: it runs the draft itself on the confirmed build,
+# and only a full pass moves it out of drafts and records the promotion.
+PJ="$TMP/pj/maestro/journeys"; mkdir -p "$PJ/drafts"; PH="$TMP/ph"
+printf 'log one\n' > "$PJ/drafts/flow-a.journey"
+pr(){ # pr <installed-info> <run-rc> <args...>
+  local info=$1 rrc=$2; shift 2
+  HOME="$PH" JOURNEY_DIR="$PJ" APP_ID=test.app DEV=devA bash -c '
+    . "$1"; INFO=$2; RRC=$3
+    _installed_info(){ printf "%s\n" "$INFO"; }; _run_draft(){ return "$RRC"; }
+    shift 3; _promote "$@"' _ "$REPO/bin/promote.sh" "$info" "$rrc" "$@" 2>&1
+}
+INF=$'container=/c\nepoch=200\nversion=1\nbuild=2'
+out=$(pr "$INF" 0 flow-a); rc=$?
+[ "$rc" != 0 ] && [ -e "$PJ/drafts/flow-a.journey" ] \
+  && ok "promote refuses when no build is confirmed" || no "promote refuses when no build is confirmed" "rc=$rc: $out"
+printf '%s\n' "$INF" | HOME="$PH" python3 "$REPO/bin/buildgate.py" confirm test.app devA x >/dev/null
+out=$(pr "$INF" 1 flow-a); rc=$?
+[ "$rc" != 0 ] && [ -e "$PJ/drafts/flow-a.journey" ] && [ ! -e "$PJ/flow-a.journey" ] \
+  && ok "promote refuses a draft whose run fails" || no "promote refuses a draft whose run fails" "rc=$rc: $out"
+out=$(pr $'container=/c\nepoch=999\nversion=1\nbuild=3' 0 flow-a); rc=$?
+[ "$rc" != 0 ] && [ -e "$PJ/drafts/flow-a.journey" ] \
+  && ok "promote refuses when the installed build is not the confirmed one" \
+  || no "promote refuses when the installed build is not the confirmed one" "rc=$rc: $out"
+out=$(pr "$INF" 0 flow-a); rc=$?
+st=$(HOME="$PH" python3 "$REPO/bin/journeyrec.py" status "$PJ" test.app 2>&1)
+{ [ "$rc" = 0 ] && [ -e "$PJ/flow-a.journey" ] && [ ! -e "$PJ/drafts/flow-a.journey" ] \
+  && grep -qE '^flow-a\.journey +promoted +passed on the confirmed build' <<< "$st"; } \
+  && ok "a passing draft is promoted, recorded and passed on the confirmed build" \
+  || no "a passing draft is promoted, recorded and passed on the confirmed build" "rc=$rc: $out | $st"
+printf 'log two\n' > "$PJ/drafts/flow-a.journey"
+out=$(pr "$INF" 0 flow-a); rc=$?
+[ "$rc" != 0 ] && grep -qx 'log one' "$PJ/flow-a.journey" \
+  && ok "promote will not replace a promoted journey without --replace" \
+  || no "promote will not replace a promoted journey without --replace" "rc=$rc: $out"
+out=$(pr "$INF" 0 flow-a --replace); rc=$?
+[ "$rc" = 0 ] && grep -qx 'log two' "$PJ/flow-a.journey" \
+  && ok "promote --replace replaces it" || no "promote --replace replaces it" "rc=$rc: $out"
+printf 'log changed by a session\n' > "$PJ/flow-a.journey"
+st=$(HOME="$PH" python3 "$REPO/bin/journeyrec.py" status "$PJ" test.app 2>&1)
+grep -qE '^flow-a\.journey +changed since promotion' <<< "$st" \
+  && ok "status shows a promoted journey changed since promotion" \
+  || no "status shows a promoted journey changed since promotion" "$st"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

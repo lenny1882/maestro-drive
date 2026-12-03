@@ -206,9 +206,12 @@ not get through.
   1. ls the project's journey directory (maestro/journeys/, or $JOURNEY_DIR).
      Each journey's header names the screen it starts on.
   2. If one starts here, run it:  driver.sh script a.journey b.journey
-  3. If none fits, write one in that directory and run it. A node the tree
-     genuinely cannot reach (the iPad nav rail) gets its raw tap as a line in
-     that journey.
+  3. If none fits, write a draft and run it:
+       journey.sh new <name> '<start pattern>'
+       driver.sh script drafts/<name>.journey
+     A failed draft does not lock the session. When it passes in full, ask the
+     user to promote it (bin/promote.sh <name>). A node the tree genuinely
+     cannot reach (the iPad nav rail) gets its raw tap as a line in the draft.
   4. Reading the screen is never refused: tree, nodes, find, point, shot.
   5. If a journey fails, or the resolver refuses a point that looks right, stop
      and tell the user what failed. That is the user's decision, not a reason

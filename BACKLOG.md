@@ -30,8 +30,8 @@
 - **183.** Any session can run any shell command on the Mac.
 - **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
 - **188.** `resolve.py` applies item 178's Flutter rule to every app.
-- **191.** A session cannot explore a screen no journey covers without each failed attempt locking it.
 - **192.** Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools.
+- **193.** No journey has a result on today's builds: the fitness record starts empty.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
@@ -40,7 +40,8 @@ in). In order of work:
 2. **100**'s direction (decided 3 Dec 2026): journeys stay the replay format on iOS and Android
    (Android journeys are `item-87-react-native-android`'s); a journey → flow export is built, refusing
    apps whose frames need correcting (Flutter below 3.49). **188** is built with it. **191** (draft
-   journeys) lets a session explore a screen no journey covers without each failure locking it.
+   journeys, done) lets a session explore a screen no journey covers without each failure locking it;
+   **193** runs every existing journey once to fill its record.
    **192** puts `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
@@ -55,7 +56,7 @@ Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried aga
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
 skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass on 2.12.1.
 
-Next item number: 193.
+Next item number: 194.
 
 Finished items are in `BACKLOG-DONE.md`.
 
@@ -965,38 +966,6 @@ framework's misreported frames applies only where that framework says it is need
 fixture with a full-screen sibling beside a screen-divided-by-k node refutes the marker when correction is
 off and keeps it when on; the item 178 fixtures pass with correction on.
 
-## 191. A session cannot explore a screen no journey covers without each failed attempt locking it — **OPEN, raised 3 Dec 2026**
-
-**Part of the enforcement work (index, step 2).**
-
-**What.** Under item 180 the only way to act on the app is a journey file in the project's `JOURNEY_DIR`.
-For a new or untested feature that means writing a journey and running it, and exploration fails by nature
-(a wrong pattern, an unexpected sheet). Under item 181 every failure locks the session until the user runs
-`unlock.sh`. `journey.sh new`, planned in item 180, was not built; `journey.sh` has `edit` and `show` only.
-A one-step scratch journey in `JOURNEY_DIR` is `--steps` under another name and passes the hook, and scratch
-files sit beside the journeys that work. Nothing records which journeys work: in
-`hugoboss-flutter-runner` (45 journeys), `maestro/journey-coverage.md` (4 Sep 2026, hand-written) rated 22
-of 38 verified, 2 partial and 14 never run, all against builds since replaced.
-
-**Why.** Journeys are written by Claude sessions (10 of the 21 commits to that project's journeys carry a
-Claude co-author line), so the session that writes a journey also chooses what counts as its pass.
-
-**Decided 3 Dec 2026: draft journeys.**
-- Drafts live in `JOURNEY_DIR/drafts/`. A failed draft does not lock the session. A draft may `include`
-  promoted journeys to reach its starting screen.
-- A draft becomes a journey only by a promotion command the user runs, in their own terminal or as a `!`
-  command, after the draft has passed in full on the build the user confirmed (item 182). Claude cannot
-  promote: the hook refuses the command, and the promoted folder is outside what the file tools may write.
-- A fitness record, written by `driver.sh`, not by hand: on a full pass, the journey's content hash, the
-  build fingerprint from item 182's record, the device and the date. A status command lists each journey
-  as passed on the current build, passed on an older build only, failed, or never run.
-- `journey.sh new` writes a draft.
-
-**To do.** Tests: a failed draft writes no lock and a failed promoted journey still does; promotion is
-refused from a Claude session and refused for a draft with no full pass on the confirmed build; a draft's
-`include` of a promoted journey runs; the status command reports each of the four states. Then one run of
-every journey in a project against a build the user confirms, to establish today's state.
-
 ## 192. Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools — **OPEN, raised 3 Dec 2026**
 
 **Part of the enforcement work (index, step 2).**
@@ -1011,4 +980,20 @@ same simulator through any of them; only item 181's lock stops them, and only af
 **To do.** The hook refuses `maestro test` outside `flow.sh`, `flow.sh` on a flow that was not exported from a
 promoted journey (item 100's export, item 191's promotion), and the acting maestro-mac MCP tools; `flow.sh`
 runs item 182's build gate. Tests: each route refused, and an exported flow of a promoted journey accepted.
+
+## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2).**
+
+**What.** Item 191's record fills only as journeys run. `hugoboss-flutter-runner`'s 45 journeys have no
+entry, so `journey.sh status` shows every one as `never run`, and the last word on them is
+`maestro/journey-coverage.md` (4 Sep 2026, hand-written: 22 of 38 verified, against builds since replaced).
+
+**Why.** Under items 180 and 181 a session drives only through journeys and stops at the first failure, so
+which journeys work decides what a session can do.
+
+**To do.** With a build the user confirms (`confirm-build.sh`), run each journey once from the user's
+terminal, so results go straight to the record and a failure locks nothing, starting each from the screen its
+first `expect` names. Then `journey.sh status` is the list of what works. Journeys that fail are repaired
+as drafts (`journey.sh draft`) and promoted by the user. Every existing journey is `not promoted` until then.
 

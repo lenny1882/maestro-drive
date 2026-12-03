@@ -15,6 +15,14 @@
 #   journey.sh edit <file> --replace-once <old> <new> [--dry]
 #   journey.sh edit <file> --replace-once --old-file <f> --new-file <f> [--dry]
 #   journey.sh show <file>
+#   journey.sh new <name> <start-pattern>   write drafts/<name>.journey (item 191)
+#   journey.sh draft <name>                 copy a promoted journey into drafts/ to repair it
+#   journey.sh status                       each journey's kind and last result
+#
+# A draft is a journey under drafts/ in the journey directory. A failed draft
+# does not lock the session (item 181's lock); a promoted journey's failure
+# does. Only the user promotes a draft, with bin/promote.sh, which runs it on
+# the build they confirmed and moves it out of drafts/ when it passes in full.
 #
 # A bare name resolves in the project's journey directory, the same as
 # `driver.sh script`.
@@ -100,12 +108,51 @@ print("\nwrote %s" % path)
 PY
 }
 
+_name() {  # a draft's name: letters, digits, dot, dash, underscore
+  local n=${1%.journey}
+  printf '%s' "$n" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]*$' || {
+    echo "journey: '$1' is not a journey name (letters, digits, . _ - only)" >&2; return 1; }
+  printf '%s' "$n"
+}
+
+_new() {  # _new <name> <start-pattern>
+  local n pat=${2:-}
+  n=$(_name "${1:?usage: $0 new <name> <start-pattern>}") || return 2
+  [ -n "$pat" ] || { echo "usage: $0 new <name> <start-pattern> — a journey states the screen it starts on" >&2; return 2; }
+  [ -e "$JOURNEY_DIR/$n.journey" ] && {
+    echo "journey: $n.journey is already a journey. To change it: $0 draft $n" >&2; return 1; }
+  [ -e "$JOURNEY_DIR/drafts/$n.journey" ] && {
+    echo "journey: drafts/$n.journey exists already; change it with $0 edit drafts/$n.journey" >&2; return 1; }
+  mkdir -p "$JOURNEY_DIR/drafts" || return 1
+  {
+    echo "# $n — draft, written $(date +%Y-%m-%d). Starts on: $pat"
+    echo "# A promoted journey is included by its bare name: include 00-login.journey"
+    printf 'expect "%s"\n' "$pat"
+  } > "$JOURNEY_DIR/drafts/$n.journey" || return 1
+  echo "wrote $JOURNEY_DIR/drafts/$n.journey"
+  echo "  run it: driver.sh script drafts/$n.journey — a failed draft does not lock the session."
+  echo "  When it passes in full, ask the user to promote it: bin/promote.sh $n"
+}
+
+_draft() {  # _draft <name>: copy a promoted journey into drafts/ for repair
+  local n
+  n=$(_name "${1:?usage: $0 draft <name>}") || return 2
+  [ -r "$JOURNEY_DIR/$n.journey" ] || { echo "journey: no journey $n.journey in $JOURNEY_DIR" >&2; return 1; }
+  [ -e "$JOURNEY_DIR/drafts/$n.journey" ] && { echo "journey: drafts/$n.journey exists already" >&2; return 1; }
+  mkdir -p "$JOURNEY_DIR/drafts" && cp "$JOURNEY_DIR/$n.journey" "$JOURNEY_DIR/drafts/$n.journey" || return 1
+  echo "copied to $JOURNEY_DIR/drafts/$n.journey; once it passes, the user promotes it with: bin/promote.sh $n --replace"
+}
+
 case "${1:-}" in
   edit) shift; _edit "$@" ;;
+  new)  shift; _new "$@" ;;
+  draft) shift; _draft "$@" ;;
+  status) python3 "$(dirname "$0")/journeyrec.py" status "$JOURNEY_DIR" "${APP_ID:-}" ;;
   show) f=$(_resolve_file "${2:?usage: $0 show <file>}") || exit 1; grep -vE '^\s*(#|$)' "$f" ;;
   *) echo "usage: $0 edit <file> --replace-once <old> <new> [--dry]" >&2
      echo "       $0 edit <file> --replace-once --old-file <f> --new-file <f> [--dry]" >&2
      echo "       $0 show <file>" >&2
+     echo "       $0 new <name> <start-pattern> | draft <name> | status" >&2
      echo "  A replace that does not match exits non-zero and writes nothing —" >&2
      echo "  which is the whole reason this exists (BACKLOG item 83)." >&2
      exit 2 ;;

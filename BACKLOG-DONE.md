@@ -4447,3 +4447,58 @@ and no other key outside the contract. Tests, failing before: the output holds o
 `epoch` and `container` keys, with a numeric `epoch`; `buildgate.py check` exits 6 for a reinstall with the
 same version and build.
 
+## 191. A session cannot explore a screen no journey covers without each failed attempt locking it — **DONE, 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2).**
+
+**What.** Under item 180 the only way to act on the app is a journey file in the project's `JOURNEY_DIR`.
+For a new or untested feature that means writing a journey and running it, and exploration fails by nature
+(a wrong pattern, an unexpected sheet). Under item 181 every failure locks the session until the user runs
+`unlock.sh`. `journey.sh new`, planned in item 180, was not built; `journey.sh` has `edit` and `show` only.
+A one-step scratch journey in `JOURNEY_DIR` is `--steps` under another name and passes the hook, and scratch
+files sit beside the journeys that work. Nothing records which journeys work: in
+`hugoboss-flutter-runner` (45 journeys), `maestro/journey-coverage.md` (4 Sep 2026, hand-written) rated 22
+of 38 verified, 2 partial and 14 never run, all against builds since replaced.
+
+**Why.** Journeys are written by Claude sessions (10 of the 21 commits to that project's journeys carry a
+Claude co-author line), so the session that writes a journey also chooses what counts as its pass.
+
+**Decided 3 Dec 2026: draft journeys.**
+- Drafts live in `JOURNEY_DIR/drafts/`. A failed draft does not lock the session. A draft may `include`
+  promoted journeys to reach its starting screen.
+- A draft becomes a journey only by a promotion command the user runs, in their own terminal or as a `!`
+  command, after the draft has passed in full on the build the user confirmed (item 182). Claude cannot
+  promote: the hook refuses the command, and the promoted folder is outside what the file tools may write.
+- A fitness record, written by `driver.sh`, not by hand: on a full pass, the journey's content hash, the
+  build fingerprint from item 182's record, the device and the date. A status command lists each journey
+  as passed on the current build, passed on an older build only, failed, or never run.
+- `journey.sh new` writes a draft.
+
+**Done, 3 Dec 2026.**
+- `journey.sh new <name> <start-pattern>` writes `drafts/<name>.journey`, opening with that `expect`;
+  refuses a name a draft or promoted journey has. `journey.sh draft <name>` copies a promoted journey into
+  `drafts/` for repair. `journey.sh status` prints each journey's kind and state.
+- `hooks/journey-lock.py`: a failure in a file under `drafts/` writes no lock and says so; a promoted
+  journey failing inside a draft still locks. A Bash call naming `promote.sh` is refused at all times.
+- `driver.sh`: `include` looks beside the including file, then in `JOURNEY_DIR`, so a draft includes
+  promoted journeys by bare name. Each top-level journey's result is recorded with the file's SHA-256, the
+  device and the installed build (`installed-info`, read only when the user has confirmed a build for that
+  device, and reused from the build gate in a session). Outside a session it is written to
+  `~/.local/state/maestro-drive/journeys/`; in a session it is a marker under `$TMPDIR/maestro-drive-fitness/`,
+  which the lock hook's `post` half writes into the record and removes.
+- `bin/journeyrec.py`: the record, the promotion record and `status`. Kinds: `draft`, `promoted`,
+  `changed since promotion`, `not promoted`. States: `passed on the confirmed build`, `passed on an older
+  build only`, `failed`, `never run`; a result counts only for the content it ran.
+- `bin/promote.sh <name> [--replace]`, run by the user: checks the installed build is the confirmed one,
+  runs the draft itself, and only on a full pass moves it out of `drafts/` and records the promotion and the
+  pass. It reads no earlier record, so a pass a session reported cannot promote anything. Logs to
+  `${TMPDIR:-/tmp}/promote.log`.
+- `SKILL.md` rules 1 and 2 and "Write journeys as you go", `reference/journeys.md` ("Drafts, promotion and
+  the record"), `reference/setup.md`, and the gate's refusal text describe it.
+- 22 tests. 17 failed before the build; the 5 that passed were refusals of commands that did not exist yet,
+  and the existing lock on a promoted journey.
+
+**Limits.** A marker is a file in `$TMPDIR`, which a session can write, so a forged pass changes what
+`status` shows; promotion is unaffected. A session can move a promoted journey into `drafts/` and its
+failures then do not lock; `status` shows the journey missing from its promoted name. The content hash covers
+the file, not the journeys it includes. The one run of every existing journey is item 193.

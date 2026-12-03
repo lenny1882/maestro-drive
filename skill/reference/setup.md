@@ -273,10 +273,19 @@ holds a lock it refuses:
 - reading this toolkit's `bin`, `runners`, `remote`, `hooks` or `lib`, through
   Bash or the Read and Grep tools.
 
+A failure in a draft, a journey under `drafts/` in the journey directory, writes
+no lock (item 191); a promoted journey failing inside a draft still does.
+
 Reading the screen (`tree`, `nodes`, `find`, `rows`, `point`, `shot`) and the
 docs still works. At all times, locked or not, it refuses a Bash call naming the
-lock directory or `unlock.sh`, and the Write and Edit tools on the lock
-directory. The user clears a lock in their own terminal, or with a `!` command:
+lock directory, `unlock.sh` or `promote.sh`, and the Write and Edit tools on the
+lock directory.
+
+The `post` half also writes the journey record (item 191). In a session,
+`driver.sh` cannot write under home, so each journey's result goes to a marker
+under `$TMPDIR/maestro-drive-fitness/`; the hook writes this session's markers
+into `~/.local/state/maestro-drive/journeys/` and removes them. `journey.sh
+status` reads that record. The user clears a lock in their own terminal, or with a `!` command:
 
 ```sh
 ~/.claude/skills/maestro-drive/bin/unlock.sh               # list, with what failed

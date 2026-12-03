@@ -101,9 +101,40 @@ def under(p, root):
 
 
 def touches_lock(text):
+    """The lock, unlock.sh and promote.sh are the user's (items 181, 191)."""
     t = os.path.expanduser(text)
     return (LOCK_DIR in t or "maestro-drive/locks" in t or "unlock.sh" in t
-            or "MD_LOCK_DIR" in t)
+            or "MD_LOCK_DIR" in t or "promote.sh" in t)
+
+
+def is_draft(path):
+    """A journey under a drafts/ folder: its failure does not lock (item 191)."""
+    return (os.sep + "drafts" + os.sep) in os.path.normpath(path)
+
+
+def ingest_fitness(session):
+    """Write this session's journey results into the record (item 191).
+
+    driver.sh in a session cannot write under home, so it leaves one marker
+    per result in $TMPDIR; this hook runs outside the sandbox and can."""
+    bindir = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "bin")
+    rec = os.path.join(bindir, "journeyrec.py")
+    d = os.environ.get("MD_FITNESS_DIR") or os.path.join(
+        os.environ.get("TMPDIR") or "/tmp", "maestro-drive-fitness")
+    try:
+        names = sorted(os.listdir(d))
+    except OSError:
+        return
+    pref = re.sub(r"[^A-Za-z0-9_.-]", "_", session or "nosession") + "."
+    for n in names:
+        if not n.startswith(pref):
+            continue
+        fp = os.path.join(d, n)
+        try:
+            subprocess.run([sys.executable, rec, "ingest", fp], capture_output=True, timeout=10)
+            os.remove(fp)
+        except Exception:
+            pass
 
 
 def driver_calls_read_only(cmd):
@@ -125,6 +156,7 @@ def post(payload):
         out = str(resp)
     cmd = (payload.get("tool_input") or {}).get("command", "") or ""
     session = payload.get("session_id", "")
+    ingest_fitness(session)
     # driver.sh also leaves the failure line in a marker file, so output piped
     # through tail or grep cannot hide it. Only this session's are read, and
     # each is removed once read.
@@ -147,6 +179,11 @@ def post(payload):
         return 0
     m = FAILED.search(out) or next((FAILED.search(x) for x in marked if FAILED.search(x)), None)
     if not m:
+        return 0
+    if is_draft(m.group(1)):
+        sys.stderr.write(
+            "maestro-drive: draft %s failed at line %s. A draft does not lock the session: "
+            "change it with journey.sh edit and run it again.\n" % (m.group(1), m.group(2)))
         return 0
     os.makedirs(LOCK_DIR, exist_ok=True)
     rec = {
@@ -215,8 +252,9 @@ def pre(payload):
 
     # At all times: the lock is not Claude's to touch.
     if tool == "Bash" and touches_lock(cmd):
-        sys.stderr.write("Blocked: this call names the journey lock or unlock.sh. "
-                         "Only the user clears a lock, in their own terminal.\n")
+        sys.stderr.write("Blocked: this call names the journey lock, unlock.sh or promote.sh. "
+                         "Only the user clears a lock or promotes a draft, in their own "
+                         "terminal.\n")
         return 2
     if path and tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         if under(os.path.realpath(os.path.expanduser(path)), LOCK_DIR):

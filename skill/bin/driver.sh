@@ -997,6 +997,7 @@ _build_gate() {
   local d info
   d=$(_dev) || return 1
   info=$(_ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" 2>/dev/null)
+  _installed_info_cached=$(printf '%s' "$info" | tr '\n' ' ')
   printf '%s\n' "$info" | python3 "$HERE/buildgate.py" check "$APP_ID" "$d"
 }
 
@@ -1039,6 +1040,39 @@ else:
     print("--- no journey in %s starts on this screen ---" % d)
 PY
   rm -f "$h"
+}
+
+# An include names a file beside the including one; failing that, a journey in
+# the project's journey directory. That second place is what lets a draft under
+# drafts/ include a promoted journey by its bare name, and keep working
+# unchanged once it is promoted (item 191).
+_include_path() {  # _include_path <including-file> <name>
+  local beside; beside="$(dirname "$1")/$2"
+  if [ -r "$beside" ] || [ ! -r "$JOURNEY_DIR/$2" ]; then printf '%s' "$beside"
+  else printf '%s' "$JOURNEY_DIR/$2"; fi
+}
+
+# The fitness record (item 191): each top-level journey's result, with the file's
+# hash and the build on the device, for `journey.sh status`. Outside a Claude
+# session it is written straight to ~/.local/state/maestro-drive/journeys/; in a
+# session the sandbox cannot write there, so it becomes a marker under $TMPDIR
+# that the skill's hook writes from after the call. Never fails the run.
+_installed_info_cached=""
+_fitness() {  # _fitness <journey-file> pass|fail
+  [ -r "$HERE/journeyrec.py" ] && [ -r "$1" ] || return 0
+  local d info verb=record
+  d=${DEV:-}
+  [ -n "$d" ] || d=$(_dev 2>/dev/null) || d=""
+  info=$_installed_info_cached
+  if [ -z "$info" ] && [ -n "$d" ] && python3 "$HERE/buildgate.py" show "$APP_ID" "$d" >/dev/null 2>&1; then
+    # only when the user has confirmed a build here, so a run with no build to
+    # compare against never waits on the platform
+    info=$(_ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" 2>/dev/null | tr '\n' ' ')
+    _installed_info_cached=$info
+  fi
+  [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && verb=mark
+  python3 "$HERE/journeyrec.py" "$verb" "$JOURNEY_DIR" "$1" "$APP_ID" "${d:-?}" "$2" "$info" \
+    >/dev/null 2>&1 || true
 }
 
 _journey() {  # _journey <file> <depth>
@@ -1109,14 +1143,14 @@ _journey() {  # _journey <file> <depth>
       launch)     _post launchApp "{\"bundleId\":\"${a[1]:-$APP_ID}\"}" >/dev/null && _settle 30 || rc=$? ;;
       kill)       _post terminateApp "{\"appId\":\"${a[1]:-$APP_ID}\"}" >/dev/null || rc=$? ;;
       log)        echo "  ${a[*]:1}" ;;
-      include)    _journey "$(dirname "$file")/${a[1]}" "$((depth + 1))" || rc=$? ;;
+      include)    _journey "$(_include_path "$file" "${a[1]}")" "$((depth + 1))" || rc=$? ;;
       include-if) [ "${#a[@]}" -ge 3 ] || { echo "journey: $file:$n — include-if needs a pattern and a file" >&2; return 2; }
                   if _resolve "${a[1]}" >/dev/null 2>&1; then
-                    _journey "$(dirname "$file")/${a[2]}" "$((depth + 1))" || rc=$?
+                    _journey "$(_include_path "$file" "${a[2]}")" "$((depth + 1))" || rc=$?
                   fi ;;
       include-if-not) [ "${#a[@]}" -ge 3 ] || { echo "journey: $file:$n — include-if-not needs a pattern and a file" >&2; return 2; }
                   if ! _resolve "${a[1]}" >/dev/null 2>&1; then
-                    _journey "$(dirname "$file")/${a[2]}" "$((depth + 1))" || rc=$?
+                    _journey "$(_include_path "$file" "${a[2]}")" "$((depth + 1))" || rc=$?
                   fi ;;
       clearstate) _ssh "sh '$PLATFORM_SH' uninstall '$(_dev)' '$APP_ID'; echo cleared" || rc=$? ;;
       *)          echo "journey: $file:$n unknown command '${a[0]}'" >&2; return 1 ;;
@@ -1128,6 +1162,7 @@ _journey() {  # _journey <file> <depth>
       _fd="${TMPDIR:-/tmp}/maestro-drive-failed"
       mkdir -p "$_fd" 2>/dev/null && printf 'journey: FAILED at %s:%s — %s\n' "$file" "$n" "$line" \
         > "$_fd/${CLAUDE_CODE_SESSION_ID:-nosession}.$$.$n" 2>/dev/null
+      _fitness "$file" fail
       echo "--- screen at the point of failure ---" >&2
       "$0" tree >&2
       _journeys_starting_here "$(dirname "$file")" "$file" >&2
@@ -1298,7 +1333,8 @@ except Exception: print("")')
               # journey can be named rather than pathed from wherever you are
               [ -r "$j" ] || { [ -r "$JOURNEY_DIR/$j" ] && j="$JOURNEY_DIR/$j"; }
               echo "== $j"
-              _journey "$j" 0 || exit $?
+              _journey "$j" 0 || { _rc=$?; _fitness "$j" fail; exit $_rc; }
+              _fitness "$j" pass
             done ;;
   *) echo "usage: $0 [start|stop|info|hierarchy|tree|nodes|shot <file> [--raw|--on <pat>|--crop x,y,w,h|--scale pct]|static|keyboard|app|find <pat>|rows <pat>|probe|watch <pat>|watch status|watch stop|point <pat>|blank|dismiss [--no-key]|tapon <pat>|type [--index n] <pat> <text...>|clear <pat>|scrollto <pat> [dir] [max]|clearstate|expect[-not] <pat>|settle|script <journey...>|script --steps '<step>; <step>'|tap <x> <y>|text [<s>]|key <name>|button <name>|erase [n|--all]|swipe <x1> <y1> <x2> <y2>|orient <o>|launch [id]|kill [id]]
        every action verb takes --tree or --nodes directly after the verb, which
