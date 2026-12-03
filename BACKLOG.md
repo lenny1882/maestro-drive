@@ -1,6 +1,6 @@
 # maestro-drive — backlog
 
-- **100.** Journeys are not Maestro tests — gated on Flutter 3.49 stable for the setup screens.
+- **100.** Journeys are not Maestro tests — journeys stay the replay format; a journey → flow export is to be built.
 - **97.** The MCP server dies when the Mac is on another network.
 - **90.** The wall shows simulators only, and a phone is a device too — gated on finding a way to stream a physical device's screen.
 - **87.** Flutter and iOS are wired in, not plugged in.
@@ -30,14 +30,18 @@
 - **183.** Any session can run any shell command on the Mac.
 - **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
 - **188.** `resolve.py` applies item 178's Flutter rule to every app.
+- **191.** A session cannot explore a screen no journey covers without each failed attempt locking it.
+- **192.** Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
 
 1. **185** (done): permission rules keep Claude's file tools off the lock and confirmation folder.
-2. **100**'s direction (decided 3 Dec 2026): kept runs replay as Maestro flows; a framework verb
-   sends apps whose frames need correcting (Flutter below 3.49) to journeys. 180 and 181 apply to
-   both formats. **188** is built with it.
+2. **100**'s direction (decided 3 Dec 2026): journeys stay the replay format on iOS and Android
+   (Android journeys are `item-87-react-native-android`'s); a journey → flow export is built, refusing
+   apps whose frames need correcting (Flutter below 3.49). **188** is built with it. **191** (draft
+   journeys) lets a session explore a screen no journey covers without each failure locking it.
+   **192** puts `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
 4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done; its tool list
@@ -51,7 +55,7 @@ Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried aga
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
 skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass on 2.12.1.
 
-Next item number: 191.
+Next item number: 193.
 
 Finished items are in `BACKLOG-DONE.md`.
 
@@ -100,47 +104,48 @@ beta: rows of a `DropdownMenu` whose field moves after it opens keep their old
 frame, so a row tap still misses. It is isolated in a stock app; no upstream
 report of it exists.
 
-**To do.** Decided 3 Dec 2026:
+**Decided 3 Dec 2026** (replaces the same day's earlier decision that kept runs replay as flows):
 
-1. `driver.sh` stays the way to read, look and explore: 0.28 s against 7.7 s
-   for a hierarchy, and it drives several devices.
-2. What gets kept and replayed becomes a Maestro flow, run with `maestro test`,
-   for every framework. The replay format lives in the generic half
-   (`driver.sh`, `flow.sh`, `journey.sh`), which does not change per framework.
-3. Whether an app's frames need correcting before a selector can be trusted is
-   a framework question, answered by a new framework verb in
-   `runners/<name>/framework.sh` and added to the contract table in
-   `runners/README.md`. `runners/flutter` answers yes for an app built below
-   Flutter 3.49, from its `version` verb; those apps replay as journeys through
-   `resolve.py`. Every other framework exits 2 (no correction) and replays as
-   flows now.
-4. `resolve.py`'s correction stays in generic code and runs only on the path
-   that verb selects. The Flutter 3.49 gate is the Flutter module's, and is
-   checked against the app under test, not against the toolkit.
+1. Journeys stay the replay format, on iOS and on Android. Kept runs stay `.journey` files run by
+   `driver.sh script`, so in-session runs keep the standing driver, the readback after typing (`typed.py`),
+   the check that a tap changed the screen, the journey lock (181) and the build gate (182). Flows cost
+   15–30 s of startup per run, kill the device's driver, and have no readback.
+2. Journeys on Android are the `item-87-react-native-android` branch's work, not this branch's: today
+   `driver.sh` has no Android path, because Maestro's Android driver speaks gRPC and has no standing
+   process (`runners/README.md`, `android driver-up`).
+3. A journey → flow export is built now, so a journey that has to run outside this toolkit (CI, a device
+   farm, Maestro Studio) becomes a Maestro flow without a rewrite. It lives in the generic half beside
+   `journey.sh`. It refuses a journey for an app whose frames need correcting: a new framework verb in
+   `runners/<name>/framework.sh`, added to `runners/README.md`'s table, answers that; `runners/flutter`
+   answers yes below Flutter 3.49 from its `version` verb, and every other framework exits 2. The same verb
+   decides where item 188's `resolve.py` rules apply.
+4. An exported flow carries an assertion after each step that commits a value or taps, since a flow has no
+   readback and Maestro reports COMPLETED for a tap that landed on nothing.
 
-Questions to answer before building:
+**To do.**
+- The framework verb, with tests: Flutter below 3.49 answers yes, 3.49 and later no, other frameworks exit 2.
+- The export, with tests: each journey verb with a Maestro equivalent converts (`tapon` → `tapOn`, `type` →
+  `tapOn` + `inputText` + an `assertVisible` of the typed text, `key return` → `pressKey: Enter`, `expect X n`
+  → `extendedWaitUntil`, `include-if` → `runFlow` with `when: visible`); a verb with none is refused, naming
+  the line; a journey for an app whose frames need correcting is refused.
+- `flow.sh` runs an exported flow under the same build gate and lock as `script` (item 192).
 
-- Whether a journey → flow converter is worth writing, or flows are written by
-  hand.
-- Whether the byte-identical-tree check has a Maestro equivalent, since Maestro
-  reports COMPLETED for a tap that landed on nothing. The 2.8.0 docs
-  (`reference__commands-available__tapon.md`) give `tapOn` a
-  `retryTapIfNoChange` option that retries when the hierarchy does not change —
-  the same check, used to retry. They do not say whether the step fails when
-  the retry also changes nothing, so a flow still needs an assertion after it.
-  Per item 105, the raw hierarchy JSON differs read to read on an unchanged
-  screen, so any comparison must be of the parsed tree.
-- What per-run startup costs when iterating on one flow, and whether
-  `maestro test --continuous` removes it. The docs
-  (`maestro-cli__maestro-cli-commands-and-options.md`) do not say. Measuring it
-  needs a `maestro test` run on a device whose driver can be stopped
-  (`bin/flow.sh:7-10`).
-- How `flow.sh` and several devices fit together, given each run takes that
-  device's driver down.
+Open questions, not blocking the export:
 
-**Gated on.** Nothing for the build. A Flutter app below 3.49 keeps replaying
-as journeys until it is built with 3.49 or later, or a launch argument skips its
-setup screens.
+- Whether `retryTapIfNoChange` fails the step when the retry also changes nothing. The 2.8.0 docs
+  (`reference__commands-available__tapon.md`) do not say. Per item 105, the raw hierarchy JSON differs read
+  to read on an unchanged screen, so any comparison of our own must be of the parsed tree.
+- What per-run startup costs when iterating on one flow, and whether `maestro test --continuous` removes
+  it (`maestro-cli__maestro-cli-commands-and-options.md` does not say; measuring needs a device whose driver
+  can be stopped, `bin/flow.sh:7-10`).
+- How `flow.sh` and several devices fit together, given each run takes that device's driver down.
+
+**Where flows run outside this toolkit.** No run has yet. `hugoboss-flutter-runner/maestro/RUNNING-FLOWS.md`
+§9 plans its handover flows on a device farm (Maestro Cloud, Firebase Test Lab or BrowserStack) once the
+app's accessibility ids land; that and any project wanting a run in CI are the export's users.
+
+**Gated on.** Nothing for the export. A Flutter app below 3.49 cannot be exported until it is built with 3.49
+or later, or a launch argument skips its setup screens.
 
 **Re-tested on Maestro 2.12.1, 5 Nov 2026.** Nothing changes: the fault is Flutter's.
 `flutter-router-dropdown-repro/` built with Flutter 3.41.9, iPhone 17 Pro, iOS 26.4.
@@ -959,4 +964,51 @@ framework's misreported frames applies only where that framework says it is need
 `framework.sh`, Flutter below 3.49 answering yes) and runs both item 178 rules only when it does. Tests: a
 fixture with a full-screen sibling beside a screen-divided-by-k node refutes the marker when correction is
 off and keeps it when on; the item 178 fixtures pass with correction on.
+
+## 191. A session cannot explore a screen no journey covers without each failed attempt locking it — **OPEN, raised 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2).**
+
+**What.** Under item 180 the only way to act on the app is a journey file in the project's `JOURNEY_DIR`.
+For a new or untested feature that means writing a journey and running it, and exploration fails by nature
+(a wrong pattern, an unexpected sheet). Under item 181 every failure locks the session until the user runs
+`unlock.sh`. `journey.sh new`, planned in item 180, was not built; `journey.sh` has `edit` and `show` only.
+A one-step scratch journey in `JOURNEY_DIR` is `--steps` under another name and passes the hook, and scratch
+files sit beside the journeys that work. Nothing records which journeys work: in
+`hugoboss-flutter-runner` (45 journeys), `maestro/journey-coverage.md` (4 Sep 2026, hand-written) rated 22
+of 38 verified, 2 partial and 14 never run, all against builds since replaced.
+
+**Why.** Journeys are written by Claude sessions (10 of the 21 commits to that project's journeys carry a
+Claude co-author line), so the session that writes a journey also chooses what counts as its pass.
+
+**Decided 3 Dec 2026: draft journeys.**
+- Drafts live in `JOURNEY_DIR/drafts/`. A failed draft does not lock the session. A draft may `include`
+  promoted journeys to reach its starting screen.
+- A draft becomes a journey only by a promotion command the user runs, in their own terminal or as a `!`
+  command, after the draft has passed in full on the build the user confirmed (item 182). Claude cannot
+  promote: the hook refuses the command, and the promoted folder is outside what the file tools may write.
+- A fitness record, written by `driver.sh`, not by hand: on a full pass, the journey's content hash, the
+  build fingerprint from item 182's record, the device and the date. A status command lists each journey
+  as passed on the current build, passed on an older build only, failed, or never run.
+- `journey.sh new` writes a draft.
+
+**To do.** Tests: a failed draft writes no lock and a failed promoted journey still does; promotion is
+refused from a Claude session and refused for a draft with no full pass on the confirmed build; a draft's
+`include` of a promoted journey runs; the status command reports each of the four states. Then one run of
+every journey in a project against a build the user confirms, to establish today's state.
+
+## 192. Item 180's hook does not cover `flow.sh`, `maestro test` or the acting maestro-mac MCP tools — **OPEN, raised 3 Dec 2026**
+
+**Part of the enforcement work (index, step 2).**
+
+**What.** `hooks/gate-journey-first.py` refuses `driver.sh` action verbs, `script --steps`, journeys outside
+the project and calls at the driver ports. It does not look at `flow.sh`, `maestro test`, or the maestro-mac
+MCP tools that act (`run` and the tap and input tools). A session refused a `driver.sh tapon` can act on the
+same simulator through any of them; only item 181's lock stops them, and only after a journey has failed.
+
+**Why.** Item 180's refusal binds only the route it names.
+
+**To do.** The hook refuses `maestro test` outside `flow.sh`, `flow.sh` on a flow that was not exported from a
+promoted journey (item 100's export, item 191's promotion), and the acting maestro-mac MCP tools; `flow.sh`
+runs item 182's build gate. Tests: each route refused, and an exported flow of a promoted journey accepted.
 
