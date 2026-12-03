@@ -345,7 +345,9 @@ LLDB; launched any other way it stops on "debug mode Flutter apps can only be
 launched from Flutter tooling". Start it under `flutter run` with its stdin a
 fifo held open on the Mac, and set `MD_FLUTTER_RUN_IN` to that fifo: each
 chain then restarts the app with `flutter run`'s hot restart (`R`) instead of
-killing and launching it.
+killing and launching it, and waits for a new "Restarted application" line in
+`flutter run`'s log (`MD_FLUTTER_RUN_LOG`, by default `run.log` beside the
+fifo) before checking the start screen.
 
 `set` and `start` take the rest of the line; `start` may end with the seconds
 to wait (30 by default). `run` values are shell words, so quote one with spaces.

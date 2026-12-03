@@ -6336,7 +6336,8 @@ cat > "$SW/bin/driver.sh" <<'DRV'
 cat >/dev/null
 case "$1" in
   kill|launch) echo "$1" >> "$SWLOG.kl"; exit 0 ;;
-  expect) case " ${NO_START:-} " in *" $2 "*) exit 1 ;; esac; exit 0 ;;
+  expect) [ -n "${FR_LOG:-}" ] && echo "expect after $(grep -c 'Restarted application' "$FR_LOG") restarts" >> "$SWLOG.kl"
+          case " ${NO_START:-} " in *" $2 "*) exit 1 ;; esac; exit 0 ;;
   script) echo "$2|${TAB:-}|${STORE:-}|${MD_SWEEP:-}" >> "$SWLOG"
           [ "$2" = "${FAIL_J:-}.journey" ] && { echo "journey: FAILED at $2:1 — x" >&2; exit 1; }
           echo "ok"; exit 0 ;;
@@ -6390,14 +6391,27 @@ printf 'chain x\n  bogus a\n' > "$SW/proj/bad.chains"
 # restarts it through flutter run's stdin, never kill/launch, which would leave
 # it on "debug mode ... only launched from Flutter tooling".
 printf '_ssh(){ echo "ssh: $*" >> "$SWLOG.kl"; }\n' > "$SW/bin/lib.sh"
-: > "$SW/log"; : > "$SW/log.kl"; out=$(MD_FLUTTER_RUN_IN=/tmp/maestro-mac/fr-hz/in sw)
-[ "$(cat "$SW/log.kl")" = "ssh: printf R > '/tmp/maestro-mac/fr-hz/in'
-ssh: printf R > '/tmp/maestro-mac/fr-hz/in'" ] && grep -q '^sweep: 5 passed' <<< "$out" \
+: > "$SW/log"; : > "$SW/log.kl"; out=$(MD_FLUTTER_RUN_IN=/tmp/maestro-mac/fr-hz/in MD_FLUTTER_RUN_LOG=/tmp/maestro-mac/fr-hz/run.log sw)
+[ "$(grep -c "printf R > '/tmp/maestro-mac/fr-hz/in'" "$SW/log.kl")" = 2 ] && ! grep -qx 'kill\|launch' "$SW/log.kl" && grep -q '^sweep: 5 passed' <<< "$out" \
   && ok "under flutter run each chain hot-restarts through its stdin, with no kill or launch" \
   || no "under flutter run each chain hot-restarts through its stdin, with no kill or launch" "$(cat "$SW/log.kl") / $out"
 : > "$SW/log.kl"; out=$(sw)
 [ "$(tr '\n' ' ' < "$SW/log.kl")" = "kill launch kill launch " ] && ok "without it each chain kills and launches" \
   || no "without it each chain kills and launches" "$(cat "$SW/log.kl")"
+# flutter run restarts asynchronously: the start screen is checked only once the
+# log says the restart is done, or the check sees the old screen and the journey
+# then meets a blank one (seen live, 3 Dec 2026).
+printf '_ssh(){ sh -c "$*"; }\n' > "$SW/bin/lib.sh"
+FRD="$SW/fr"; mkdir -p "$FRD"; : > "$FRD/in"; printf 'A Dart VM Service on x\n' > "$FRD/run.log"
+( for _ in $(seq 1 300); do
+    if [ -s "$FRD/in" ]; then : > "$FRD/in"; sleep 1; echo "Restarted application in 1,000ms." >> "$FRD/run.log"; fi
+    [ -e "$FRD/stop" ] && exit 0; sleep 0.1; done ) &
+frp=$!
+: > "$SW/log.kl"; out=$(FR_LOG="$FRD/run.log" MD_FLUTTER_RUN_IN="$FRD/in" MD_FLUTTER_RUN_LOG="$FRD/run.log" sw)
+touch "$FRD/stop"; wait "$frp" 2>/dev/null
+[ "$(grep '^expect' "$SW/log.kl" | tr '\n' ' ')" = "expect after 1 restarts expect after 2 restarts " ] \
+  && ok "the start screen is checked only after flutter run says the restart is done" \
+  || no "the start screen is checked only after flutter run says the restart is done" "$(cat "$SW/log.kl") / $out"
 # driver.sh under a sweep leaves no lock marker; the hook refuses MD_SWEEP from a session
 mkdir -p "$TMP/swfail"
 ( cd "$TMP" && unset CLAUDE_CODE_SESSION_ID && PATH="$TMP/stub:$PATH" TMPDIR="$TMP/swfail" MD_SWEEP=1 \

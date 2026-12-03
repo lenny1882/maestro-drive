@@ -591,6 +591,30 @@ the Mac:
   and over SSH it reached its VM Service in 71 s, and `r` hot-reloaded in 301 ms.
   The first XCUITest start after a reboot shows "Enter iPhone Password for
   'xctest'" on the phone; `deviceup.sh` says LOOK AT THE PHONE NOW 10 s in.
+- **iOS 26 without `flutter run`: Xcode's lldb, as `flutter_tools` drives it.**
+  Measured 3 Dec 2026, iPhone 11 on iOS 26.5.2, Xcode 27.2: the debug UAT build
+  reached its first screen about 20 s after the launch. The engine's refusal reads
+  "Cannot create a FlutterEngine instance in debug mode without Flutter tooling
+  **or Xcode**", and Xcode's debugger satisfies it. The steps are those of
+  `packages/flutter_tools/lib/src/ios/lldb.dart`:
+  1. `xcrun devicectl device process launch --device <udid> --terminate-existing
+     --start-stopped --json-output <f> <bundle-id>`; the pid is
+     `result.process.processIdentifier`.
+  2. `xcrun lldb` with its stdin a fifo held open: lldb stays attached for the
+     app's life, since the JIT needs it.
+  3. `device select <udid>`, then `breakpoint set --func-regex
+     '^NOTIFY_DEBUGGER_ABOUT_RX_PAGES$'`, then `breakpoint command add
+     --script-type python <id>` with lldb.dart's script (it writes `IHELPED!`
+     into each page the breakpoint reports and returns False), `DONE`, and
+     `script lldb.debugger.SetAsync(False)`.
+  4. `device process attach --pid <pid>`, and wait for `Process <pid> stopped`.
+  5. `process continue`, and wait for `location added to breakpoint`.
+
+  Sending `process continue` before the attach has reported `stopped` fails with
+  `error: Process must be launched.` A launch through the XCUITest driver
+  (`POST /launchApp`) is not Xcode tooling to the engine: it shows the same
+  "debug mode Flutter apps can only be launched from Flutter tooling" screen as a
+  plain devicectl launch.
 - **iOS 18 (XS Max, 18.7.9), and when LLDB or mDNS fails:** launch the installed
   debug build with `devicectl device process launch`, read its URI with
   `framework.sh vm-url <udid> <flutter-bin>`, then `flutter attach -d <udid> -t

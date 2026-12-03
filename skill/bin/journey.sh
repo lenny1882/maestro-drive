@@ -213,7 +213,16 @@ _sweep() {  # _sweep [file]
     if [ -n "${MD_FLUTTER_RUN_IN:-}" ]; then
       # shellcheck disable=SC1091
       . "$(dirname "$0")/lib.sh" || return 1
-      _ssh "printf R > '$MD_FLUTTER_RUN_IN'" </dev/null
+      # The restart is asynchronous: until flutter run logs it done, the old
+      # screen is still up and a start check would pass on it, then the journey
+      # meets the blank screen of the restart. So wait for a new
+      # "Restarted application" line in flutter run's log (MD_FLUTTER_RUN_LOG).
+      local _lg=${MD_FLUTTER_RUN_LOG:-$(dirname "$MD_FLUTTER_RUN_IN")/run.log}
+      _ssh "n=\$(grep -c 'Restarted application' '$_lg'); printf R > '$MD_FLUTTER_RUN_IN';
+            i=0; while [ \$i -lt 60 ]; do
+              [ \$(grep -c 'Restarted application' '$_lg') -gt \$n ] && exit 0
+              sleep 1; i=\$((i + 1)); done
+            echo \"sweep: flutter run did not log a restart in 60 s ($_lg)\" >&2; exit 1" </dev/null
     else
       bash "$D" kill </dev/null >/dev/null 2>&1; bash "$D" launch </dev/null >/dev/null 2>&1
     fi

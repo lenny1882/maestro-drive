@@ -30,6 +30,7 @@
 - **183.** Any session can run any shell command on the Mac.
 - **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
 - **193.** No journey has a result on today's builds: the fitness record starts empty.
+- **196.** `driver.sh launch` cannot start a debug build on an iOS 26 phone, so no relaunch and no sweep works on one.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
@@ -55,7 +56,7 @@ Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried aga
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
 skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass on 2.12.1.
 
-Next item number: 196.
+Next item number: 197.
 
 Finished items are in `BACKLOG-DONE.md`.
 
@@ -973,3 +974,47 @@ longer exists), role REQUESTER; the conf's `APP_PIN` is the uat PIN. The physica
 `00-login-keypad`. The basket chain needs an in-stock barcode (`tools/find_in_stock.py`) and runner
 fulfilment an Open request (`tools/seed_requests.py`). A failure must not lock the sweep partway. Then `journey.sh status` is the list of what works. Journeys that fail are repaired
 as drafts (`journey.sh draft`) and promoted by the user. Every existing journey is `not promoted` until then.
+
+**Where it stands, 3 Dec 2026.** The build is recorded: `3.0.10-uat (44)` on hz's iPhone 11
+(`00008030-001858493C91402E`, iOS 26.5.2), the debug build of `release/v3.x` at `b08d57d4`, confirmed with
+`confirm-build.sh --said` (item 194). The run is `journey.sh sweep` (item 195) with a chains file holding the
+signed-out chain (`26-nav-hidden-check`, `25-store-pin-errors`, `00-login-keypad`, `01-device-setup`) and the
+signed-in chain (`12-nav-tab` to My Request, `14-basket-empty`, `12-nav-tab` to Settings, `27-settings-check`,
+`29-chat-empty-state`, `12-nav-tab` to Settings, `13-logout`, `26-nav-hidden-check`), with the uat values
+above and `PLATFORM=ios-device` (the project's conf names `ios`, the simulator module). No journey has a
+result yet: three sweeps ran nothing that counts.
+- The first read nothing past the first device call: `driver.sh` read the chains from stdin (fixed, `17aa916`).
+- The second relaunched with devicectl, and iOS 26 stops a debug build launched that way (item 196).
+- The third ran under `flutter run` with hot restart as the relaunch (`9b24845`). The start check passed on
+  the screen from before the restart, and `26-nav-hidden-check` met the blank screen of the restart at line
+  16. The sweep now waits for `flutter run` to log `Restarted application` first; that route goes once
+  item 196 makes a plain relaunch work.
+
+**Next.** Item 196, then the sweep again.
+
+## 196. `driver.sh launch` cannot start a debug build on an iOS 26 phone — **OPEN, raised 3 Dec 2026**
+
+**What.** On iOS 26 a debug Flutter build launched without a debugger logs `Could not call
+ptrace(PT_TRACE_ME): Operation not permitted` and `Cannot create a FlutterEngine instance in debug mode
+without Flutter tooling or Xcode`, and shows "In iOS 14+, debug mode Flutter apps can only be launched from
+Flutter tooling…". `runners/ios-device` launches with devicectl, and the XCUITest driver's `/launchApp` gives
+the same screen. So `driver.sh kill` then `launch` leaves the app there, and so does every chain's `start` in
+`journey.sh sweep`. The only route the toolkit knew was `flutter run --use-application-binary` (item 176),
+which needs a Flutter SDK and a checkout on the Mac, took 71 s, and turns a relaunch into a hot restart, which
+is asynchronous (item 193's third sweep).
+
+**Found, 3 Dec 2026.** Xcode's lldb launches it, driven as `flutter_tools`' `lldb.dart` drives it: devicectl
+`--start-stopped`, then lldb kept attached through a held-open fifo, with the `NOTIFY_DEBUGGER_ABOUT_RX_PAGES`
+breakpoint and its Python script, attach, wait for `stopped`, continue. Run live on hz's iPhone 11 (iOS
+26.5.2): the uat debug build reached its store/PIN screen about 20 s after the launch.
+`physical-device.md` section 7 has the steps.
+
+**To do.**
+- `runners/ios-device/platform.sh launch`: for a debug build on iOS 17 or later, launch this way and keep lldb
+  attached; `kill` stops lldb and the app. How a build is known to be debug is part of the work (the refusal
+  in the syslog, or the build's own markers).
+- Tests first, offline, with devicectl and lldb stubs: the command order, the wait for `stopped` before
+  `continue`, the breakpoint script, and a failure named when lldb reports one of `lldb.dart`'s fatal errors.
+- Then drop the `flutter run` route from `journey.sh sweep` (`MD_FLUTTER_RUN_IN`, `MD_FLUTTER_RUN_LOG`, the
+  restart wait), so the sweep relaunches through `driver.sh` on every platform.
+- `physical-device.md` and `reference/journeys.md` to match; run live on the iPhone 11, then item 193's sweep.
