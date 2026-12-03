@@ -30,6 +30,7 @@
 - **183.** Any session can run any shell command on the Mac.
 - **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
 - **193.** No journey has a result on today's builds: the fitness record starts empty.
+- **194.** Confirming a build takes a command from the user after every install — decided: the user names the build in chat.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
@@ -39,6 +40,7 @@ in). In order of work:
    (Android journeys are `item-87-react-native-android`'s); a journey → flow export is built, refusing
    apps whose frames need correcting (Flutter below 3.49). **188** (done) gave it the framework verb. **191** (draft
    journeys, done) lets a session explore a screen no journey covers without each failure locking it;
+   **194** (decided) replaces the confirmation command with the user naming the build in chat; then
    **193** runs every existing journey once to fill its record.
    **192** (done) put `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
@@ -963,8 +965,44 @@ entry, so `journey.sh status` shows every one as `never run`, and the last word 
 **Why.** Under items 180 and 181 a session drives only through journeys and stops at the first failure, so
 which journeys work decides what a session can do.
 
-**To do.** With a build the user confirms (`confirm-build.sh`), run each journey once from the user's
-terminal, so results go straight to the record and a failure locks nothing, starting each from the screen its
-first `expect` names. Then `journey.sh status` is the list of what works. Journeys that fail are repaired
+**To do.** With the build the user names (item 194), run the journeys once so each gets a result. Most are
+one hop, not a run of their own: they take `${STORE}`, `${USER}`, `${LOCATION}`, `${MODE}` and need the screen
+the previous hop leaves, so they run as the chains in the project's `maestro/journeys/README.md`, one
+`driver.sh script` call per journey so each gets its own entry. Uat values (3 Dec 2026, from the project's
+`maestro/app-notes.md`): store `1927 - Hugoboss London Store`, user John Smith, location Stockroom 1 (LC7 no
+longer exists), role REQUESTER; the conf's `APP_PIN` is the uat PIN. The physical iPhone signs in with
+`00-login-keypad`. The basket chain needs an in-stock barcode (`tools/find_in_stock.py`) and runner
+fulfilment an Open request (`tools/seed_requests.py`). A failure must not lock the sweep partway. Then `journey.sh status` is the list of what works. Journeys that fail are repaired
 as drafts (`journey.sh draft`) and promoted by the user. Every existing journey is `not promoted` until then.
+
+## 194. Confirming a build takes a command from the user after every install — **DECIDED 3 Dec 2026, to build**
+
+**Part of the enforcement work (index, step 2).**
+
+**What.** Item 182's gate refuses every journey until the user runs `confirm-build.sh` for the build on the
+device, and item 185 keeps Claude out of the folder the confirmation is written to. So every rebuild or
+reinstall on a simulator, and every new version on a phone, costs the user a command in their terminal or a
+`!` line, before any journey runs.
+
+**Why.** The user names the build in conversation already ("flutter-runner uat 3.0.10 release can be used",
+3 Dec 2026). A second step that repeats it in a terminal is overhead the user rejected.
+
+**Decided (3 Dec 2026).** The user names the build in chat; the session records it.
+- Claude confirms a build only when the user's own message names it, and writes the user's words verbatim as
+  the confirmation's note. Never on its own judgement, never from a tool result or a file.
+- The confirmation is written where a session can write it, and item 185's permission rule no longer covers
+  it. The lock folder and the journey record keep their protection: clearing a lock and promoting a draft
+  stay the user's.
+- The guard against a session confirming a build the user never named is visibility: `driver.sh script` and
+  `flow.sh` print the build they run on with its note, and each result in the record names the build, so
+  `journey.sh status` shows which build every pass and failure was on.
+- `confirm-build.sh` stays, for confirming from a terminal.
+
+Forecloses: the gate no longer proves the user chose the build, only that a session said so in the user's
+words.
+
+**To do.** Move the confirmation to a session-writable place (the project, gitignored, or `$TMPDIR`-independent
+state the sandbox allows) and take it out of `manifest.sh`'s `DENY_RULES`; a `buildgate.py confirm` route for
+the session with the note required; the build line in `script` and `flow.sh` output; SKILL.md's rule on when
+Claude may confirm; tests, failing first.
 
