@@ -34,8 +34,9 @@
 in). In order of work:
 
 1. **185** (done): permission rules keep Claude's file tools off the lock and confirmation folder.
-2. **100**'s direction decided: whether replay stays as journeys or moves to Maestro flows.
-   180 and 181 apply to whichever format replays.
+2. **100**'s direction (decided 3 Dec 2026): kept runs replay as Maestro flows; a framework verb
+   sends apps whose frames need correcting (Flutter below 3.49) to journeys. 180 and 181 apply to
+   both formats.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
 4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done), **182** (build
@@ -97,14 +98,23 @@ beta: rows of a `DropdownMenu` whose field moves after it opens keep their old
 frame, so a row tap still misses. It is isolated in a stock app; no upstream
 report of it exists.
 
-**To do.** Proposed shape, not decided:
+**To do.** Decided 3 Dec 2026:
 
 1. `driver.sh` stays the way to read, look and explore: 0.28 s against 7.7 s
    for a hierarchy, and it drives several devices.
-2. What gets kept and replayed becomes a Maestro flow, run with `maestro test`.
-3. Screens after setup convert now. The setup screens wait for 3.49 stable or a
-   launch argument that skips them; otherwise they need `point:` taps.
-4. When 3.49 is stable, `resolve.py`'s scale correction is removed.
+2. What gets kept and replayed becomes a Maestro flow, run with `maestro test`,
+   for every framework. The replay format lives in the generic half
+   (`driver.sh`, `flow.sh`, `journey.sh`), which does not change per framework.
+3. Whether an app's frames need correcting before a selector can be trusted is
+   a framework question, answered by a new framework verb in
+   `runners/<name>/framework.sh` and added to the contract table in
+   `runners/README.md`. `runners/flutter` answers yes for an app built below
+   Flutter 3.49, from its `version` verb; those apps replay as journeys through
+   `resolve.py`. Every other framework exits 2 (no correction) and replays as
+   flows now.
+4. `resolve.py`'s correction stays in generic code and runs only on the path
+   that verb selects. The Flutter 3.49 gate is the Flutter module's, and is
+   checked against the app under test, not against the toolkit.
 
 Questions to answer before building:
 
@@ -126,8 +136,9 @@ Questions to answer before building:
 - How `flow.sh` and several devices fit together, given each run takes that
   device's driver down.
 
-**Gated on.** Flutter 3.49 stable, or a launch argument that skips them, for
-the setup screens only.
+**Gated on.** Nothing for the build. A Flutter app below 3.49 keeps replaying
+as journeys until it is built with 3.49 or later, or a launch argument skips its
+setup screens.
 
 **Re-tested on Maestro 2.12.1, 5 Nov 2026.** Nothing changes: the fault is Flutter's.
 `flutter-router-dropdown-repro/` built with Flutter 3.41.9, iPhone 17 Pro, iOS 26.4.
