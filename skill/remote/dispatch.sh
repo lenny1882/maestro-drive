@@ -112,4 +112,5 @@ _log "$ver $verb"
 export MD_VIA=ssh MD_VERSION="$ver" RDIR="${MD_RDIR:-/tmp/maestro-mac}" \
   RHELP="$CODE/remote" RMODS="$CODE/runners" REPO RJAVA RMAESTRO
 mkdir -p "$RDIR" 2>/dev/null
-exec bash "$CODE/remote/verbs.sh" "$verb" "${args[@]}"
+# ${a[@]+...}: the Mac's bash 3.2 calls an empty array unbound under set -u.
+exec bash "$CODE/remote/verbs.sh" "$verb" ${args[@]+"${args[@]}"}

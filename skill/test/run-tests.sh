@@ -7046,6 +7046,8 @@ ln -sfn "$REPO" "$FM/home/.maestro-drive/code/dev"
 cat > "$FM/stub/ssh" <<SSHSH
 #!/usr/bin/env bash
 for a in "\$@"; do printf '[%s]' "\$a"; done >> "$FM/ssh.log"; echo >> "$FM/ssh.log"
+# ssh -G: what the user's ssh config says for the alias, identity file included.
+[ "\$1" = -G ] && { printf 'hostname fakehost\nuser u\nport 2222\nidentityfile ~/.ssh/mac_rc\nproxycommand nc %%h %%p\n'; exit 0; }
 HOME="$FM/home" MD_RDIR="$FM/rd" SSH_ORIGINAL_COMMAND="\${@: -1}" exec bash "$FM/home/.maestro-drive/dispatch.sh"
 SSHSH
 chmod +x "$FM/stub/ssh"
@@ -7130,13 +7132,14 @@ for bad in "sim-log ../x 90 Runner" "sim-log $U 90 a;b" "test-artefact ../../.ss
 done
 : > "$FM/key"; : > "$FM/ssh.log"
 PATH="$FM/stub:$PATH" REPO= MD_CODE_VERSION=dev MD_SESSION_KEY="$FM/key" SSH_OPTS=() _mac_at fake ping >/dev/null 2>&1
-grep -qF "[-i][$FM/key][-o][IdentitiesOnly=yes][-o][IdentityAgent=none]" "$FM/ssh.log" \
+grep -qF "[-F][/dev/null][-i][$FM/key][-o][IdentitiesOnly=yes][-o][IdentityAgent=none][-p][2222][-l][u][-o][ProxyCommand=nc %h %p]" "$FM/ssh.log" \
+  && grep -qF "[fakehost][bash ~/.maestro-drive/dispatch.sh md1 " "$FM/ssh.log" && ! grep -q 'mac_rc' "$FM/ssh.log" \
   && ok "with the session key the client offers no other key and no agent" \
   || no "with the session key the client offers no other key and no agent" "$(cat "$FM/ssh.log")"
 # No script sends shell to the Mac any more: the only ssh left is the client's
 # own, install.sh's with the user's key, and _ssh itself (kept for packages
 # built on lib.sh).
-raw=$(grep -n '_ssh "\|_ssh '"'"'\|_push \|ssh "\${SSH_OPTS' "$REPO"/bin/*.sh | grep -v ':[0-9]*: *#' \
+raw=$(grep -nE '(^|[^a-z_])(_ssh ["'"'"']|_push |ssh "\$\{SSH_OPTS)' "$REPO"/bin/*.sh | grep -v ':[0-9]*: *#' \
       | grep -v '^[^:]*/lib.sh:\|^[^:]*/install.sh:\|^[^:]*/macclient.sh:')
 [ -z "$raw" ] && ok "no script in bin/ sends shell or copies code to the Mac" || no "no script in bin/ sends shell or copies code to the Mac" "$raw"
 out=$(TRANSPORT=local bash "$REPO/bin/mac.sh" --send /etc/hostname 2>&1); rc=$?
@@ -7145,5 +7148,10 @@ out=$(TRANSPORT=local RDIR="$FM/rd" bash "$REPO/bin/mac.sh" 'git status' 2>&1); 
 [ "$rc" = 64 ] && ok "mac.sh with a raw command is refused" || no "mac.sh with a raw command is refused" "rc=$rc: $out"
 out=$(TRANSPORT=local RDIR="$FM/rd" bash "$REPO/bin/mac.sh" ping 2>&1); rc=$?
 [ "$rc" = 0 ] && grep -q 'maestro-drive' <<< "$out" && ok "mac.sh runs a verb" || no "mac.sh runs a verb" "rc=$rc: $out"
+# The Mac's bash is 3.2, where "${a[@]}" of an empty array is an unbound
+# variable under set -u: every array expansion in the Mac-side code is guarded.
+bad=$(grep -nE '"\$\{[A-Za-z_]+\[@\]\}"' "$REPO"/remote/*.sh | grep -vE '\$\{([A-Za-z_]+)\[@\]\+"\$\{\1\[@\]\}"\}')
+[ -z "$bad" ] && ok "no bare array expansion in the Mac-side code (bash 3.2 under set -u)" \
+  || no "no bare array expansion in the Mac-side code (bash 3.2 under set -u)" "$bad"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

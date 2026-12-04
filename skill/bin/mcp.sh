@@ -56,11 +56,12 @@ rm -f "$_why"
 # Through the dispatcher's mcp verb (item 183). A ping first, so a release not
 # yet on the Mac is installed before the server's stdio is handed over.
 _mac ping </dev/null >/dev/null || exit 1
-_k=(); [ -r "$MD_SESSION_KEY" ] && _k=(-i "$MD_SESSION_KEY")
+_k=(); _h=$MAC_HOST
+if [ -r "$MD_SESSION_KEY" ]; then _md_ssh "$MAC_HOST" || exit 1; _k=("${MD_SSH[@]}"); _h=$MD_SSH_HOST; fi
 exec ssh ${_k[@]+"${_k[@]}"} \
   -o BatchMode=yes \
   -o ServerAliveInterval=30 \
   -o ServerAliveCountMax=6 \
   "${SSH_OPTS[@]}" \
-  "$MAC_HOST" \
+  "$_h" \
   "$(_md_line mcp)"

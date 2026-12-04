@@ -59,7 +59,10 @@ case "${1:-}" in
     echo "dispatcher installed on $MAC_HOST as ~/.maestro-drive/dispatch.sh"
     echo "check: the session key runs a verb and is refused a raw command:"
     _mac ping </dev/null
-    ssh -i "$MD_SESSION_KEY" -o IdentitiesOnly=yes "${SSH_OPTS[@]}" "$MAC_HOST" 'id' 2>&1 | head -2
+    # The session key alone, as sessions send it: refused, exit 64.
+    _md_ssh "$MAC_HOST" && timeout 30 ssh "${MD_SSH[@]}" "${SSH_OPTS[@]}" "$MD_SSH_HOST" id 2>&1 | head -2
+    rc=${PIPESTATUS[0]}; [ "$rc" = 64 ] && echo "raw command refused (exit 64): set up" ||
+      { echo "the session key ran a raw command, or did not connect (exit $rc): NOT set up" >&2; exit 1; }
     ;;
   --dev)
     exec > >(tee -a "$LOG") 2>&1

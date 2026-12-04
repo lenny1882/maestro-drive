@@ -28,12 +28,33 @@ _md_line() {  # _md_line <verb> [<arg>...]
   printf 'bash ~/.maestro-drive/dispatch.sh %s' "$l"
 }
 _sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+# _md_ssh <alias>: sets MD_SSH (options) and MD_SSH_HOST for reaching the Mac
+# with the session key and nothing else. The ssh config is not read (-F
+# /dev/null), because its IdentityFile line names the user's own key and ssh
+# offers that whatever -i says; the host, user, port, proxy and known-hosts
+# settings are taken from `ssh -G <alias>` instead. No agent either: a key the
+# user's agent holds would be offered too.
+_md_ssh() {
+  local g v
+  g=$(ssh -G "$1" 2>/dev/null) || return 1
+  MD_SSH_HOST=$(sed -n 's/^hostname //p' <<< "$g" | head -1)
+  [ -n "$MD_SSH_HOST" ] || return 1
+  MD_SSH=(-F /dev/null -i "$MD_SESSION_KEY" -o IdentitiesOnly=yes -o IdentityAgent=none)
+  v=$(sed -n 's/^port //p' <<< "$g" | head -1);  [ -n "$v" ] && MD_SSH+=(-p "$v")
+  v=$(sed -n 's/^user //p' <<< "$g" | head -1);  [ -n "$v" ] && MD_SSH+=(-l "$v")
+  v=$(sed -n 's/^proxycommand //p' <<< "$g" | head -1); [ -n "$v" ] && [ "$v" != none ] && MD_SSH+=(-o "ProxyCommand=$v")
+  v=$(sed -n 's/^proxyjump //p' <<< "$g" | head -1); [ -n "$v" ] && [ "$v" != none ] && MD_SSH+=(-J "$v")
+  v=$(sed -n 's/^hostkeyalias //p' <<< "$g" | head -1); [ -n "$v" ] && MD_SSH+=(-o "HostKeyAlias=$v")
+  v=$(sed -n 's/^userknownhostsfile //p' <<< "$g" | head -1); [ -n "$v" ] && MD_SSH+=(-o "UserKnownHostsFile=$v")
+  return 0
+}
 _mac_send() {  # _mac_send <alias> <request>: one request, by the session key when there is one
-  local k=()
-  # With the session key, only the session key: not the ssh config's identity
-  # file, not a key the user's agent holds.
-  [ -r "$MD_SESSION_KEY" ] && k=(-i "$MD_SESSION_KEY" -o IdentitiesOnly=yes -o IdentityAgent=none)
-  timeout "${TMO:-60}" ssh ${k[@]+"${k[@]}"} "${SSH_OPTS[@]}" "$1" "$2"
+  if [ -r "$MD_SESSION_KEY" ]; then
+    _md_ssh "$1" || { echo "maestro-drive: ssh -G $1 gave no host name" >&2; return 255; }
+    timeout "${TMO:-60}" ssh "${MD_SSH[@]}" "${SSH_OPTS[@]}" "$MD_SSH_HOST" "$2"
+  else
+    timeout "${TMO:-60}" ssh "${SSH_OPTS[@]}" "$1" "$2"
+  fi
 }
 
 # _mac_at <alias> <verb> [<arg>...]: one verb on that alias. Exit 3 from the
