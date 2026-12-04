@@ -25,24 +25,11 @@ while [ $# -gt 0 ]; do
 done
 
 echo "downloading on $(_where) ..."
-_ssh "
-set -e
-rm -rf '$RDIR/mdocs'; mkdir -p '$RDIR/mdocs/pages'; cd '$RDIR/mdocs'
-curl -sSL https://docs.maestro.dev/llms.txt -o llms.txt
-grep -oE 'https://docs\.maestro\.dev/[^)]+\.md' llms.txt | sort -u > urls.txt
-[ '$LIMIT' -gt 0 ] && head -'$LIMIT' urls.txt > u2 && mv u2 urls.txt
-while read -r u; do
-  n=\${u#https://docs.maestro.dev/}; n=\${n//\//__}
-  printf '%s\n%s\n' \"\$u\" \"\$n\"
-done < urls.txt | xargs -P 8 -n 2 sh -c 'curl -sSL \"\$0\" -o \"pages/\$1\"'
-v=\$(maestro --version 2>/dev/null | tail -1)
-printf 'MAESTRO_VERSION=%s\nMIRRORED=%s\nPAGES=%s\n' \"\$v\" \"\$(date +%F)\" \"\$(ls pages | wc -l | tr -d ' ')\" > VERSION
-tar czf docs.tgz pages urls.txt VERSION
-ls -1 pages | wc -l
-" || { echo "download failed on the Mac" >&2; exit 1; }
+TMO=${TMO:-600} _mac docs-mirror "$LIMIT" </dev/null || { echo "download failed on the Mac" >&2; exit 1; }
 
 mkdir -p "$DEST"
-_pull "$RDIR/mdocs/docs.tgz" "$LDIR/docs.tgz" || exit 1
+if _fs_shared; then _pull "$RDIR/mdocs/docs.tgz" "$LDIR/docs.tgz" || exit 1
+else _mac get-docs </dev/null | base64 -d > "$LDIR/docs.tgz" && [ -s "$LDIR/docs.tgz" ] || exit 1; fi
 # replace the pages wholesale — a page deleted upstream should disappear here too
 rm -rf "$DEST/pages.new" && mkdir -p "$DEST/pages.new"
 tar xzf "$LDIR/docs.tgz" -C "$DEST/pages.new" || exit 1

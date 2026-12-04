@@ -337,8 +337,7 @@ looks. Where a tap should have caused a network call, look for the call rather
 than re-reading the UI:
 
 ```sh
-./bin/mac.sh 'xcrun simctl spawn <udid> log show --last 90s --style compact \
-  --predicate "processImagePath CONTAINS \"Runner\"" | tail -40'
+./bin/mac.sh sim-log <udid> 90 Runner
 ```
 
 That is the fallback when the Dart VM Service is not available — it only exists
@@ -656,28 +655,16 @@ absolute `http://127.0.0.1:<random>/stream.mjpeg`, and it attaches a device only
 when exactly one simulator is booted. Both were measured; backlog 64 and 65.
 
 
-Before any testing, one SSH call should answer all of this, rather than one call
-per fact.
-
-```sh
-./mac.sh '
-  echo "== git ==";     git rev-parse --abbrev-ref HEAD; git status --short | head
-  echo "== booted ==";  xcrun simctl list devices booted
-  echo "== flutter ==";  pgrep -fl flutter_tools | head -2
-  echo "== maestro ==";  maestro --version
-  echo "== drivers =="; pgrep -f maestro-driver-iosUITests-Runner | wc -l   # or: bin/drivers.sh
-  echo "== vmservice =="; cat /tmp/hb_iso 2>/dev/null
-'
-```
+Before any testing, `bin/preflight.sh` answers the checkout's state, the
+installed build and Maestro's version in one round trip, and
+`bin/drivers.sh status` the drivers.
 
 Then `./bin/drivers.sh up`, which starts a driver per simulator (~30 s each,
 once) and gives hierarchy and screenshot reads at 0.3 s each for the rest of the
 session, on any of them, MCP server or not.
 
-Note that Maestro needs `JAVA_HOME` and its own bin on `PATH`, and a
-non-interactive SSH shell has neither. Every remote call must export them —
-that is what `mac.sh` is for. A login shell (`zsh -ic`) works for Flutter/fvm
-but is slower and noisier; use it only where fvm shims are actually needed.
+Maestro needs `JAVA_HOME` and its own bin on `PATH`, and a non-interactive SSH
+shell has neither. The Mac's verbs set both before they run anything.
 
 ## Traps worth knowing before you meet them
 

@@ -94,7 +94,7 @@ case "${1:-}" in
         if _fs_shared; then
           out=$(sh "$RUNNERS/$n/framework.sh" claim "$REPO" 2>/dev/null)
         else
-          out=$(_ssh "sh '$RRUNNERS/$n/framework.sh' claim '$REPO' 2>/dev/null")
+          out=$(_mac framework "$n" claim "$REPO" </dev/null 2>/dev/null)
         fi
         [ $? -eq 0 ] && printf '%s\t%s\n' "$n" "$out"
       done

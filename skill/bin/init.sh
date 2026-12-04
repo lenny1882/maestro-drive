@@ -59,6 +59,9 @@ if [ "$LOCAL" = 1 ] && { [ -n "$HOST" ] || [ -n "$FQDN" ]; }; then
 fi
 
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=15)
+# The Mac is asked through the dispatcher, like everything else (item 183).
+# shellcheck disable=SC1091
+. "$(dirname "$0")/macclient.sh"
 
 # Which platform a local conf should name, and the evidence for it. Two signals,
 # and they are different facts: a booted device is one, an AVD that exists but
@@ -150,7 +153,10 @@ _local_platform() {
 _host1() {  # _host1   -- prints the first alias in $HOST that answers
   local h
   for h in $HOST; do
-    ssh "${SSH_OPTS[@]}" "$h" 'exit 0' >/dev/null 2>&1 && { printf '%s' "$h"; return 0; }
+    # 3: the Mac answered but has no code for this version yet; the next call
+    # installs it, or names install.sh --dev, so the alias is the one to use.
+    TMO=30 _mac_send "$h" "$(_md_line ping)" </dev/null >/dev/null 2>&1
+    case $? in 0|3) printf '%s' "$h"; return 0 ;; esac
   done
   return 1
 }
@@ -158,7 +164,7 @@ _host1() {  # _host1   -- prints the first alias in $HOST that answers
 _javahome() {  # _javahome [ssh alias]   -- prints the path, or nothing
   local js="$(dirname "$0")/../remote/javahome.sh"
   if [ -n "${1:-}" ]; then
-    ssh "${SSH_OPTS[@]}" "$1" 'sh -s' < "$js" 2>/dev/null
+    _mac_at "$1" javahome </dev/null 2>/dev/null
   else
     sh "$js" 2>/dev/null
   fi
@@ -171,7 +177,7 @@ _javahome() {  # _javahome [ssh alias]   -- prints the path, or nothing
 _whereis() {  # _whereis <name> [ssh alias]   -- prints the directory, or nothing
   local ws="$(dirname "$0")/../remote/whereis.sh"
   if [ -n "${2:-}" ]; then
-    ssh "${SSH_OPTS[@]}" "$2" "sh -s $1" < "$ws" 2>/dev/null
+    _mac_at "$2" whereis "$1" </dev/null 2>/dev/null
   else
     sh "$ws" "$1" 2>/dev/null
   fi
@@ -283,7 +289,7 @@ if [ "$DETECT" = 1 ]; then
   echo "== reachable"
   HOST1=""
   for _h in $HOST; do
-    if _who=$(ssh "${SSH_OPTS[@]}" "$_h" 'echo "$(scutil --get LocalHostName 2>/dev/null).local  ($(sw_vers -productVersion))"' 2>/dev/null); then
+    if _who=$(_mac_at "$_h" whoami </dev/null 2>/dev/null); then
       echo "  $_h: ok: $_who"
       [ -z "$HOST1" ] && HOST1=$_h
     else
@@ -296,11 +302,9 @@ if [ "$DETECT" = 1 ]; then
   fi
   case "$HOST" in *[[:space:]]*) echo "  (everything below is asked of $HOST1)" ;; esac
   echo "== booted simulators"
-  ssh "${SSH_OPTS[@]}" "$HOST1" 'xcrun simctl list devices booted | sed -n "s/^ */  /p"'
+  _mac_at "$HOST1" sims-booted </dev/null
   echo "== apps installed on the first booted simulator"
-  ssh "${SSH_OPTS[@]}" "$HOST1" 'xcrun simctl listapps booted 2>/dev/null |
-    grep -o "CFBundleIdentifier = \"[^\"]*\"" | sed "s/.*= \"/  /;s/\"//" |
-    grep -v "^  com\.apple\." | sort -u'
+  _mac_at "$HOST1" apps-booted </dev/null
 
   echo "== maestro on the Mac"
   _mb=$(_whereis maestro "$HOST1")
@@ -314,7 +318,7 @@ if [ "$DETECT" = 1 ]; then
   _jh=$(_javahome "$HOST1")
   if [ -n "$_jh" ]; then
     echo "  $_jh"
-    ssh "${SSH_OPTS[@]}" "$HOST1" "'$_jh/bin/java' -version 2>&1 | head -1" | sed 's/^/  /'
+    _mac_at "$HOST1" java-version "$_jh" </dev/null | sed 's/^/  /'
   else
     echo "  no JDK found, and a non-interactive ssh shell reads no .zshrc — so a"
     echo "  version manager's JDK is invisible unless its shell init sets JAVA_HOME."
@@ -325,7 +329,7 @@ if [ "$DETECT" = 1 ]; then
   # hand takes three SSH calls; this is one, and it says which
   # candidate is the same repository rather than which one is spelt the same.
   echo "== checkouts on the Mac"
-  found=$(ssh "${SSH_OPTS[@]}" "$HOST1" 'sh -s 5' < "$(dirname "$0")/../remote/findrepo.sh")
+  found=$(_mac_at "$HOST1" findrepo 5 </dev/null)
   if [ -z "$found" ]; then
     echo "  none found under the home directory (searched 5 deep, caches pruned)"
   else

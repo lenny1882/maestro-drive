@@ -40,10 +40,10 @@ done
 # directories here too, so the pair would be doing by arithmetic what `cp` does
 # by name. The branch is the point of the unit, not a wart in it.
 if _fs_shared; then
-  _ssh "sleep $S; sh '$PLATFORM_SH' screenshot '$d' '$RDIR/$N.png'" || exit 1
+  _mac screenshot "${PLATFORM:-ios}" "$d" "$N" "$S" 0 </dev/null || exit 1
   _pull "$RDIR/$N.png" "$LDIR/$N.png" || exit 1
 else
-  _ssh "sleep $S; sh '$PLATFORM_SH' screenshot '$d' '$RDIR/$N.png' && base64 < '$RDIR/$N.png'" \
+  _mac screenshot "${PLATFORM:-ios}" "$d" "$N" "$S" 1 </dev/null \
     | base64 -d > "$LDIR/$N.png"
 fi
 [ -s "$LDIR/$N.png" ] || { echo "shot: no image came back for $d" >&2; exit 1; }

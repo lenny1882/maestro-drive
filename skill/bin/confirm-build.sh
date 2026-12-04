@@ -74,7 +74,7 @@ _record() {  # _record <buildgate args...>, the input on stdin
 # the record names a commit, not a ref that moves.
 if [ -n "$SOURCE" ]; then
   [ -n "${REPO:-}" ] || { echo "confirm-build: REPO is not set, so there is no checkout to resolve $SOURCE in" >&2; exit 2; }
-  commit=$(_ssh "cd $(q "$REPO") && git rev-parse --verify --quiet $(q "$SOURCE^{commit}")" </dev/null 2>/dev/null)
+  commit=$(_mac repo-resolve "$SOURCE" </dev/null 2>/dev/null)
   [ -n "$commit" ] || { echo "confirm-build: $SOURCE is not a branch or commit in $REPO on $(_where)" >&2; exit 1; }
   echo "$SOURCE in $REPO is $commit"
   _record source-confirm "$APP_ID" "$SOURCE" "$commit" "$NOTE" </dev/null
@@ -83,7 +83,7 @@ fi
 
 d=$(_dev) || exit 1
 _helpers_ensure || exit 1
-info=$(_ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" 2>/dev/null)
+info=$(_mac platform "${PLATFORM:-ios}" installed-info "$d" "$APP_ID" </dev/null 2>/dev/null)
 echo "installed on $d ($APP_ID):"
 if [ -n "$info" ]; then printf '%s\n' "$info" | sed 's/^/  /'
 else echo "  nothing: not installed, or the platform cannot see it"; exit 1; fi

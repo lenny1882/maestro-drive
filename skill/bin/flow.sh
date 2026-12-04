@@ -80,7 +80,7 @@ fi
 JFILE=""
 if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
   [ -n "$FILE" ] || { echo "flow: in a session flow.sh runs only an exported flow (-f maestro/flows/<name>.yaml, from journey.sh export). To explore a screen, write a draft journey: journey.sh new <name> '<start pattern>'." >&2; exit 2; }
-  _ssh "sh '$FRAMEWORK_SH' frame-correction '$REPO'" </dev/null >/dev/null 2>&1; _fc_rc=$?
+  _mac framework "${RUNNER:-flutter}" frame-correction "$REPO" </dev/null >/dev/null 2>&1; _fc_rc=$?
   case "$_fc_rc" in
     0) _fc=1 ;;
     1|2) _fc=0 ;;
@@ -94,35 +94,17 @@ _no_phone "$d" || exit 2
 
 # The build gate (item 182), as driver.sh runs it before a journey.
 if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
-  _ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" </dev/null 2>/dev/null \
+  _mac platform "${PLATFORM:-ios}" installed-info "$d" "$APP_ID" </dev/null 2>/dev/null \
     | python3 "$(dirname "$0")/buildgate.py" check "$APP_ID" "$d" || exit 6
 fi
 
-POST=""
-[ "$QUIET" -eq 0 ] && POST="
-sleep $SETTLE
-echo '--- hierarchy ---'
-maestro --device $d hierarchy > '$RDIR/hier.json' 2>/dev/null
-python3 '$RHELP/hier.py' '$RDIR/hier.json'"
-
-[ -n "$SHOT" ] && POST="$POST
-echo '--- screenshot ---'
-sh '$PLATFORM_SH' screenshot '$d' '$RDIR/$SHOT.png' && echo '$RDIR/$SHOT.png'"
-
-# Body goes over stdin, so quotes and \$ in the YAML survive intact.
-# The status is captured BEFORE the filter, not after it. `maestro test | grep
-# | tail` returns tail's status, which is always 0, so a failed flow used to
-# read as a passed one to anything checking the exit code — the failure text was
-# in the output and the status said fine. Same shape as items 88 and 87's 1.3.
-#
-# $POST still runs on a failure: a screenshot of a flow that went wrong is worth
-# more than one of a flow that did not.
-printf '%s\n' "$BODY" | _ssh "cat > '$RDIR/flows/_adhoc.yaml'
-maestro --device $d test ${ENVS[*]+\"${ENVS[*]}\"} '$RDIR/flows/_adhoc.yaml' > '$RDIR/flow.out' 2>&1
-_rc=\$?
-grep -vE '^\s*\$|Maestro Cloud|maestro cloud|Debug tests faster|^[│╭╰]' '$RDIR/flow.out' | tail -15
-$POST
-exit \$_rc"
+# Body goes over stdin, so quotes and $ in the YAML survive intact. The
+# flow-run verb captures maestro's status before filtering its output (a
+# `maestro test | grep | tail` returned tail's 0 for a failed flow, items 87,
+# 88), then reads the hierarchy unless -q, and takes the screenshot, both even
+# for a failed flow: a screenshot of a flow that went wrong is worth more than
+# one of a flow that did not.
+printf '%s\n' "$BODY" | _mac flow-run "${PLATFORM:-ios}" "$d" "$SETTLE" "$QUIET" "${SHOT:--}" ${ENVS[@]+"${ENVS[@]}"}
 # The flow's status, caught the moment it arrives. Everything below runs
 # whatever it was — a screenshot of a flow that failed is the evidence — so
 # without this the script would end on the `if` and exit 0 for a failed flow,
@@ -142,7 +124,7 @@ fi
 if [ -n "$SHOT" ]; then
   # Already a second connection before this change — a raw ssh of its own — so
   # scp costs nothing extra across ssh and saves the encode locally.
-  _pull "$RDIR/$SHOT.png" "$LDIR/$SHOT.png" || exit 1
+  _mac_fetch "$SHOT.png" "$LDIR/$SHOT.png" || exit 1
   echo "local: $LDIR/$SHOT.png"
 fi
 

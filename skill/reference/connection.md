@@ -21,9 +21,8 @@ Operation not permitted`, and reference/connection.md explains why fixing that w
 because the sandbox proxy resolves it, but SSH takes a different route and needs
 an alias with a `Host` block. The measurements are below.
 
-**Build the helper scripts up front.** Writing `mac.sh`, `flow.sh`, `shot.sh`,
-`hier.sh` and `net.sh` ad hoc while driving costs a round trip per rewrite. Take
-them from `bin/` instead.
+**Use the helper scripts in `bin/`.** The Mac runs only the toolkit's verbs
+(item 183), so a script written ad hoc to run there is refused.
 
 ## 3. Nothing on this side persists — put residency on the Mac
 

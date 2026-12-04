@@ -24,7 +24,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # An ended session's label and idle driver are cleared before anything else
 # (item 197), so nothing below meets a device held by a session that has gone.
-_labels_reclaim "$RMODS/ios-device/platform.sh"
+_labels_reclaim ios-device
 
 # Devices sit above the simulator port range so a phone and a booted simulator
 # can never land on the same port.
@@ -79,29 +79,21 @@ case "${1:-list}" in
     udid=${2:?usage: device.sh up <udid> [port]}
     # A phone is runners/ios-device's whatever PLATFORM says, because that is
     # what this script is for. The module carries deviceup.sh, iproxy.py and
-    # debuglaunch.sh, and bin/install.sh pushes them together (BACKLOG item 87, 5.4).
-    PL="$RMODS/ios-device/platform.sh"
+    # debuglaunch.sh, in the version's code on the Mac (items 87, 183).
     "$HERE/runner.sh" platform claim "$udid" 2>/dev/null ||
       PLATFORM=ios-device "$HERE/runner.sh" platform claim "$udid" >/dev/null 2>&1 || {
         echo "device: $udid is not a physical device udid — a simulator is bin/drivers.sh up" >&2
         exit 2; }
-    _ssh "mkdir -p '$RMODS/ios-device/driver'" >/dev/null
-    _push "$HERE/../runners/ios-device/platform.sh" "$HERE/../runners/ios-device/debuglaunch.sh" \
-          "$HERE/../runners/ios-device/deviceup.sh" "$HERE/../runners/ios-device/iproxy.py" \
-          "$RMODS/ios-device/" &&
-      _push "$HERE/../runners/ios-device/driver/build.sh" "$HERE/../runners/ios-device/driver/sign.sh" \
-            "$HERE/../runners/ios-device/driver/bind-address.patch" "$RMODS/ios-device/driver/" ||
-      { echo "device: could not copy the ios-device module" >&2; exit 1; }
     # A phone carries a wall label like a simulator (item 174): refuse one another
     # session labelled today, before its driver is replaced.
     _label_guard "$udid" || exit 1
-    live=$(_ssh "sh '$PL' driver-scan" 2>/dev/null)
+    live=$(_mac platform ios-device driver-scan </dev/null 2>/dev/null)
     port=$(_device_port "$udid" "${3:-}" "$live") || exit 2
     echo "device: $udid on port $port"
     # The driver cold-starts in tens of seconds; the default timeout is too short.
     # Streamed, not captured: the bring-up says "look at the phone" while it is
     # still waiting, and a captured note only arrived after the failure (item 165).
-    TMO=${TMO:-180} _ssh "RDIR='$RDIR' sh '$PL' driver-up '$udid' '$port'"; rc=$?
+    TMO=${TMO:-180} _mac platform ios-device driver-up "$udid" "$port" </dev/null; rc=$?
     [ "$rc" -eq 0 ] || { echo "device: bring-up failed — not registered." >&2; exit "$rc"; }
     _register "$udid" "$port"
     _claim_forwarder "$udid"   # stopped by the SessionEnd hook's release (item 197)
@@ -111,8 +103,7 @@ case "${1:-list}" in
     ;;
   down)
     udid=${2:?usage: device.sh down <udid>}
-    _ssh "sh '$RMODS/ios-device/platform.sh' driver-down '$udid'
-          echo 'stopped driver and forwarder for $udid'"
+    _mac platform ios-device driver-down "$udid" </dev/null && echo "stopped driver and forwarder for $udid"
     _unregister "$udid"
     echo "unregistered $udid"
     ;;
@@ -121,12 +112,7 @@ case "${1:-list}" in
     # Mac's GUI session, finding the identity and profile itself (item 163).
     # Run only when asked, like bin/build.sh: it takes about a minute and the
     # Mac's CPU with it.
-    _ssh "mkdir -p '$RMODS/ios-device/driver'" >/dev/null
-    _push "$HERE/../runners/ios-device/driver/build.sh" "$HERE/../runners/ios-device/driver/sign.sh" \
-          "$HERE/../runners/ios-device/driver/make.sh" "$HERE/../runners/ios-device/driver/signing.py" \
-          "$HERE/../runners/ios-device/driver/bind-address.patch" "$RMODS/ios-device/driver/" ||
-      { echo "device: could not copy the driver scripts" >&2; exit 1; }
-    TMO=${DRIVER_BUILD_TMO:-900} _ssh "bash '$RMODS/ios-device/driver/make.sh' '${2:--}'"
+    TMO=${DRIVER_BUILD_TMO:-900} _mac driver-build "${2:--}" </dev/null
     exit $?
     ;;
   list|"")
@@ -141,7 +127,7 @@ case "${1:-list}" in
       for row in "${rows[@]}"; do
         set -- $row; u=${1:-}; p=${2:-}
         [ -n "$u" ] && [ -n "$p" ] || continue
-        st=$(TMO=15 _ssh "curl -s -m 4 -o /dev/null -w '%{http_code}' http://127.0.0.1:$p/status 2>/dev/null")
+        st=$(TMO=15 _mac http-status "$p" </dev/null)
         printf '%-40s %-7s %s\n' "$u" "$p" "$([ "$st" = 200 ] && echo up || echo "GONE (status=$st)")"
       done
     else

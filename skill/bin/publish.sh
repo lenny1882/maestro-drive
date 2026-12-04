@@ -33,7 +33,7 @@ STATE="$LDIR/published${_sfx:+-$_sfx}.state"
 # is behind it, so the relay, the state file and the per-device suffix stay here.
 HERE=$(cd "$(dirname "$0")" && pwd)
 FW_LOCAL=$("$HERE/runner.sh" path framework) || exit 1
-FW_REMOTE=$("$HERE/runner.sh" rpath framework) || exit 1
+FW_REMOTE=${RUNNER:-flutter}
 
 # _vm <base> <rpc-with-query>   — a VM Service call through the sandbox proxy.
 # Kept for the by-hand recipe _report prints; nothing above it uses it now.
@@ -93,7 +93,7 @@ case "${1:-start}" in
     if _ports_here; then
       echo "no relay in local transport — cleared the published endpoint"
     else
-      _ssh "pkill -f 'relay.py $PUBPORT' && echo stopped || echo 'nothing running'"
+      _mac relay-stop "$PUBPORT" </dev/null
     fi
     rm -f "$STATE"
     ;;
@@ -113,7 +113,7 @@ case "${1:-start}" in
     # status, which is always 0, and the whole point here is telling an exit 2
     # ("this framework has no debug endpoint") from an exit 1 ("it has one and
     # the app is not running under it"). Tail locally instead.
-    V=$(_ssh "RDIR='$RDIR' sh '$FW_REMOTE' inspect '$d' '$RDIR/vmservice-$d'")
+    V=$(_mac framework "$FW_REMOTE" inspect "$d" "$RDIR/vmservice-$d" </dev/null)
     _rc=$?
     V=$(printf '%s\n' "$V" | tail -1)
     if [ "$_rc" = 2 ]; then
@@ -137,10 +137,7 @@ case "${1:-start}" in
     if _ports_here; then
       printf 'http://127.0.0.1:%s%s %s\n' "$RPORT" "$RPATH" "$ISO" > "$STATE"
     else
-      _ssh "pkill -f 'relay.py $PUBPORT' 2>/dev/null
-          nohup python3 '$RHELP/relay.py' $PUBPORT $RPORT >/dev/null 2>&1 &
-          sleep 1
-          lsof -nP -iTCP:$PUBPORT -sTCP:LISTEN >/dev/null 2>&1 && echo 'relay up' || echo 'relay FAILED'"
+      _mac relay-start "$PUBPORT" "$RPORT" </dev/null || echo 'relay FAILED'
 
       printf 'http://%s:%s%s %s\n' "$MACIP" "$PUBPORT" "$RPATH" "$ISO" > "$STATE"
     fi

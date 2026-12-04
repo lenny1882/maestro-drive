@@ -27,15 +27,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # Every live viewer, as "port devices". A Maestro MCP server's viewer is the
 # listening socket that answers /api/device/targets.
 _viewer_ports() {
-  _ssh '
-for p in $(pgrep -f "maestro.cli.AppKt mcp" 2>/dev/null); do
-  for port in $(lsof -nP -a -p "$p" -iTCP -sTCP:LISTEN 2>/dev/null |
-                sed -nE "s|.*TCP 127\.0\.0\.1:([0-9]+) \(LISTEN\).*|\1|p"); do
-    n=$(curl -s --max-time 4 "http://127.0.0.1:$port/api/device/targets" |
-        grep -o "deviceId" | grep -c .)
-    [ "${n:-0}" -gt 0 ] && echo "$port $n"
-  done
-done'
+  _mac mcp-viewers </dev/null
 }
 
 case "${1:-start}" in
@@ -59,7 +51,7 @@ case "${1:-start}" in
     if _ports_here; then
       echo "no relay in local transport — nothing to stop. The viewer belongs to 'maestro mcp'."
     else
-      _ssh "pkill -f 'relay.py $VPORT ' && echo stopped || echo 'not running'"
+      _mac relay-stop "$VPORT" </dev/null
     fi
     ;;
 
@@ -91,16 +83,10 @@ case "${1:-start}" in
     else
       echo "republishing the viewer on 127.0.0.1:$rport" >&2
 
-      _ssh "mkdir -p '$RDIR'"
-      _push "$HERE/../remote/relay.py" "$RHELP/relay.py" || exit 1
-
       # relay.py explains its own failures on stderr. An earlier version sent them
       # to /dev/null and printed a guess instead, so the one line that said what
       # was wrong was never seen by anyone (backlog 64).
-      _ssh "pkill -f 'relay.py $VPORT ' 2>/dev/null; sleep 1
-cd '$RDIR' && nohup python3 '$RHELP/relay.py' $VPORT $rport > relay.log 2>&1 &
-sleep 2
-cat '$RDIR/relay.log'"
+      _mac relay-start "$VPORT" "$rport" relay.log </dev/null
 
       ip=$(_macip) || ip=""
       urls=("$VIEWER_URL" "http://$(_urlhost):$VPORT/" "${ip:+http://$ip:$VPORT/}")

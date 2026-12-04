@@ -9,13 +9,9 @@ set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 d=$(_dev) || exit 1
 
-# ../remote/appcheck.sh is sent as part of the command rather than scp'd, so
-# this is still one round trip. base64 because it would otherwise be expanded
-# by the local shell along with everything else in the string below — and
-# without -w0, which macOS's base64 does not have.
-AC=$(base64 < "$(dirname "$0")/../remote/appcheck.sh" | tr -d '\n')
-GS=$(base64 < "$(dirname "$0")/../remote/gitstate.sh" | tr -d '\n')
-UC=$(base64 < "$(dirname "$0")/../remote/upgradecheck.sh" | tr -d '\n')
+# remote/appcheck.sh, gitstate.sh and upgradecheck.sh are in the version's
+# code on the Mac, and the preflight verb runs them, in one round trip (items
+# 87, 183).
 
 # "Is a dev session live, and what is lost when it is not" is the framework's
 # question, not this script's: React Native looks for Metro, a plain Xcode app
@@ -26,66 +22,8 @@ UC=$(base64 < "$(dirname "$0")/../remote/upgradecheck.sh" | tr -d '\n')
 # Both now come from the framework runner, on the Mac, inside the same SSH call
 # (BACKLOG item 87, runners/README.md call sites 1 and 2).
 _helpers_ensure || exit 1
-FW=$("$(dirname "$0")/runner.sh" rpath framework) || exit 1
 
-_ssh "
-if [ '${PLATFORM:-ios}' != android ]; then
-  echo '== maestro upgrade =='
-  printf '%s' '$UC' | base64 -d > '$RDIR/upgradecheck.sh' 2>/dev/null
-  # Run with sh, do NOT source — same reason as gitstate.sh below.
-  sh '$RDIR/upgradecheck.sh'
-  echo
-fi
-# The framework's residue list, if it has one. Only an exit 0 overrides
-# gitstate.sh's own default: a module that exits 2 has no opinion, and taking
-# its empty output as 'nothing is residue' would quietly reclassify every lock
-# file as somebody's work — which is the flat list this check exists to undo.
-if _RG=\$(RDIR='$RDIR' sh '$FW' residue 2>/dev/null); then
-  RESIDUE_GLOBS=\$_RG; export RESIDUE_GLOBS
-fi
-echo '== branch / working tree =='
-printf '%s' '$GS' | base64 -d > '$RDIR/gitstate.sh' 2>/dev/null
-# Run with sh, do NOT source: this shell is zsh, which neither word-splits an
-# unquoted expansion nor globs an unquoted case pattern, and gitstate.sh needs
-# both to tell a lock file from somebody's work. gitstate.sh says so at length.
-sh '$RDIR/gitstate.sh' --run '$REPO'
-echo; echo '== app installed on $d? =='
-# What the platform can say about the installed app, and only what it CAN say.
-# A simulator answers all four keys; a phone answers version and build and has
-# neither a timestamp nor a readable bundle (item 87, F40).
-sh '$PLATFORM_SH' installed-info '$d' '$APP_ID' > '$RDIR/appinfo' 2>/dev/null
-C=\$(sed -n 's/^container=//p' '$RDIR/appinfo' | tail -1)
-if [ -s '$RDIR/appinfo' ]; then sed 's/^/  /' '$RDIR/appinfo'
-else echo '  not installed, or the platform cannot see it'
-fi
-echo; echo '== is that the code under test? =='
-printf '%s' '$AC' | base64 -d > '$RDIR/appcheck.sh' 2>/dev/null
-# Run with sh, do NOT source — same reason as gitstate.sh above.
-# The fourth argument is what a build from this checkout WOULD produce, which is
-# the only thing a device can be compared against.
-BV=\$(RDIR='$RDIR' sh '$FW' version '$REPO' 2>/dev/null) || BV=
-sh '$RDIR/appcheck.sh' --run '$RDIR/appinfo' '$REPO' '${BUILD_MARKER:-}' \"\$BV\"
-echo; echo '== supported orientations =='
-if [ -n \"\$C\" ]; then
-  sh '$PLATFORM_SH' orientations \"\$C\" 2>&1
-else
-  echo 'app not installed — cannot read'
-fi
-echo; echo '== dev session =='
-# The framework's question and the framework's answer, both. It prints the
-# processes when one is live and what is lost when none is, and those are not the
-# same sentence per framework: with no flutter run, driving is unaffected and
-# only the inside-the-app reads go. With no Metro, a debug React Native build has
-# no bundle to load and may not start at all. Opposite advice from the same empty
-# result, which is why the text belongs to the module and not to this script.
-#
-# The heading is generic because the module's own output names what it looked
-# for. An exit 2 — a framework with no dev session at all — is an answer, not a
-# failure, so the status is not allowed to stop the rest of the report.
-RDIR='$RDIR' sh '$FW' devsession 2>&1 || true
-echo; echo '== debug endpoint =='
-RDIR='$RDIR' sh '$FW' inspect '$d' '$RDIR/vmservice' 2>&1 | tail -1
-"
+_mac preflight "${PLATFORM:-ios}" "${RUNNER:-flutter}" "$d" "${APP_ID:-}" "${BUILD_MARKER:-}" </dev/null
 # The project's executable prior work, counted locally — journeys and flows live
 # here, not on the Mac. Put in front of the one call everybody makes so a covered
 # screen is replayed, not rediscovered (item 49).

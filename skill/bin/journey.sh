@@ -156,7 +156,7 @@ _export() {  # _export <name>: a promoted journey as a Maestro flow (BACKLOG ite
   if [ -z "$fc" ]; then
     # shellcheck disable=SC1091
     . "$(dirname "$0")/lib.sh" || return 1
-    _ssh "sh '$FRAMEWORK_SH' frame-correction '$REPO'" </dev/null; rc=$?
+    _mac framework "${RUNNER:-flutter}" frame-correction "$REPO" </dev/null; rc=$?
     case "$rc" in
       0) fc=1 ;;
       1|2) fc=0 ;;

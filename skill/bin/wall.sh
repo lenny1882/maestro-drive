@@ -67,7 +67,7 @@ _check_simulatorkit() {
   # start over a framework that has nothing to do with it. Found running 4.3
   # against this Linux machine, where PLATFORM is android.
   [ "${PLATFORM:-ios}" = ios ] || return 0
-  out=$(_ssh '~/.maestro/deps/simulator-server verify 2>&1 | grep -E "^\[[a-z]+\] ios:"')
+  out=$(_mac simkit-verify </dev/null)
   case "$out" in
     \[ok\]*) return 0 ;;
     "")      echo "could not run simulator-server verify on $(_where)" >&2; return 1 ;;
@@ -155,8 +155,7 @@ case "${1:-start}" in
     # Relabelling a device another session named today hides who holds it
     # (item 112).
     _label_guard "$udid" || exit 1
-    printf 'name=%s\ngroup=%s\nby=%s\n' "$name" "$group" "$(_label_by)" |
-      _ssh "mkdir -p '$RDIR/labels' && cat > '$RDIR/labels/$udid'" || exit 1
+    _mac label-set "$udid" "$name" "$group" "$(_label_by)" </dev/null || exit 1
     echo "$udid: $name${group:+  (group: $group)}"
     ;;
 
@@ -172,50 +171,37 @@ case "${1:-start}" in
     udid=${1:-}
     [ -n "$udid" ] || udid=$(_dev) || exit 1
     _label_guard "$udid" || exit 1
-    _ssh "rm -f '$RDIR/labels/$udid'" && echo "$udid: label cleared"
+    _mac label-clear "$udid" </dev/null && echo "$udid: label cleared"
     ;;
 
   stop)
-    _ssh "pkill -f 'wall.py $WALLPORT' && echo stopped || echo 'not running'"
+    _mac wall-stop "$WALLPORT" </dev/null
     ;;
 
   status)
     _check_simulatorkit
-    _ssh "if pgrep -f 'wall.py $WALLPORT' >/dev/null; then echo 'wall: running'
-[ -e '$RDIR/wall.log' ] || echo \"wall: its log was deleted while it ran, so nothing can read what it says. Restart it: wall.sh start\"
-else echo 'wall: not running'; fi"
+    _mac wall-status "$WALLPORT" </dev/null
     url=$(_url)
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$url")
     echo "$url -> HTTP $code"
-    [ "$code" = "200" ] && _ssh "curl -s --max-time 8 http://127.0.0.1:$WALLPORT/api/devices"
+    [ "$code" = "200" ] && _mac wall-devices "$WALLPORT" </dev/null
     echo
     ;;
 
   log)
     # A wall outlives its log when $RDIR is rebuilt under it: the process keeps
     # writing to a file with no name (item 127). "no log yet" would be wrong.
-    _ssh "if [ -e '$RDIR/wall.log' ]; then tail -n 40 '$RDIR/wall.log'
-elif pgrep -f 'wall.py $WALLPORT' >/dev/null; then echo \"the running wall's log was deleted while it ran, so nothing can read it. Restart the wall for a new one: wall.sh start\"
-else echo 'no log yet'; fi"
+    _mac wall-log "$WALLPORT" </dev/null
     ;;
 
   start)
     _check_simulatorkit || exit 1
-    _ssh "mkdir -p '$RDIR' '$RHELP' '$RMODS/${PLATFORM:-ios}'"
-    _push "$HERE/../remote/wall.py" "$RHELP/wall.py" || exit 1
-    # wall.py asks the platform which devices exist and what streams one, and it
-    # looks for the module beside itself. Sent here as well as by bin/install.sh
-    # so that starting the wall never depends on install.sh having been run.
-    _push "$HERE/../runners/${PLATFORM:-ios}/platform.sh" \
-          "$RMODS/${PLATFORM:-ios}/platform.sh" || exit 1
-
+    # wall.py asks the platform which devices exist and what streams one; the
+    # wall-start verb points it at the version's runners (item 183).
     # Start it, then show what it said. viewer.sh sent the remote script's
     # stderr to /dev/null, so the one line explaining a failure — "no service on
     # port N to republish" — was never seen by anyone. Do not repeat that.
-    _ssh "pkill -f 'wall.py $WALLPORT' 2>/dev/null; sleep 1
-cd '$RDIR' && nohup python3 '$RHELP/wall.py' $WALLPORT $(_bind) > wall.log 2>&1 &
-sleep 6
-tail -n 20 '$RDIR/wall.log'"
+    _mac wall-start "$WALLPORT" "$(_bind)" "${PLATFORM:-ios}" </dev/null
 
     url=$(_url)
     for _ in 1 2 3 4 5; do

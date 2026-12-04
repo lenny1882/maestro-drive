@@ -22,7 +22,7 @@
 # Its output also goes to ${TMPDIR:-/tmp}/promote.log, for Claude to read.
 
 _installed_info() {
-  _ssh "sh '$PLATFORM_SH' installed-info '$DEV' '$APP_ID'" 2>/dev/null
+  _mac platform "${PLATFORM:-ios}" installed-info "$DEV" "$APP_ID" </dev/null 2>/dev/null
 }
 
 _run_draft() {  # _run_draft <file>: no session id, so driver.sh records the result itself

@@ -55,7 +55,7 @@ docs: the known-wrong list was last checked against Maestro $KNOWN_WRONG_FOR, th
 MSG
 fi
 
-installed=$(_ssh 'maestro --version 2>/dev/null | tail -1' | tr -d '[:space:]')
+installed=$(_mac maestro-version </dev/null | tr -d '[:space:]')
 if [ -z "$installed" ]; then
   [ "$QUIET" = 1 ] || echo "docs: could not read Maestro's version from the Mac"
   exit 0

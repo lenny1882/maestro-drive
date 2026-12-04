@@ -36,7 +36,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # separated <id> <state> <name>; the state is not interesting once --booted has
 # already filtered on it.
 _booted() {
-  _ssh "sh '$PLATFORM_SH' devices --booted" | awk -F'\t' 'NF{printf "%s %s\n", $1, $3}'
+  _mac platform "${PLATFORM:-ios}" devices --booted </dev/null | awk -F'\t' 'NF{printf "%s %s\n", $1, $3}'
 }
 
 _list() {
@@ -119,7 +119,7 @@ _rig_devices() {  # the udids this rig covers: arguments, else the conf
 _rig_mine() { echo "$RIG_OWNED/$(_label_by | tr -c 'A-Za-z0-9._-' '_')"; }
 
 _rig_claim() {  # _rig_claim <udid> -- this session booted it, so it takes it down
-  _ssh "mkdir -p '$RIG_OWNED'; grep -qx '$1' '$(_rig_mine)' 2>/dev/null || echo '$1' >> '$(_rig_mine)'" >/dev/null 2>&1 || true
+  _mac rig-add "$(_label_by)" "$1" </dev/null >/dev/null 2>&1 || true
   _rig_rename "$1"
 }
 
@@ -136,11 +136,10 @@ _rig_rename() {  # _rig_rename <udid>
   local udid=$1 name group
   name=${PROFILE:-${APP_ID:-rig}}
   group=$(basename "${PROJECT_DIR:-$PWD}")
-  printf 'name=%s\ngroup=%s\nby=%s\n' "$name" "$group" "$(_label_by)" |
-    _ssh "mkdir -p '$RDIR/labels'; cat > '$RDIR/labels/$udid'" >/dev/null 2>&1 || true
+  _mac label-set "$udid" "$name" "$group" "$(_label_by)" </dev/null >/dev/null 2>&1 || true
 }
 
-_rig_claimed() { _ssh "cat '$(_rig_mine)' 2>/dev/null" 2>/dev/null; }
+_rig_claimed() { _mac rig-list "$(_label_by)" </dev/null 2>/dev/null; }
 
 _rig_settle() {  # _rig_settle <udid> -- wait for the boot AND for the load it caused
   local udid=$1 waited=0 l
@@ -182,7 +181,7 @@ _rig_up() {
       # The transport outlives the boot's own deadline, so a slow boot fails
       # with the module's message rather than as a cut connection (item 108:
       # a third emulator booted back to back here took 226s).
-      TMO=$(( ${BOOT_TMO:-420} + 30 )) _ssh "BOOT_TMO=${BOOT_TMO:-420} sh '$PLATFORM_SH' boot '$d'" >/dev/null 2>&1 || {
+      TMO=$(( ${BOOT_TMO:-420} + 30 )) _mac platform "${PLATFORM:-ios}" boot "$d" </dev/null >/dev/null 2>&1 || {
         echo "$d  would not boot" >&2; continue; }
       _rig_claim "$d"          # only what WE booted is ours to shut down
       _rig_settle "$d"
@@ -208,7 +207,7 @@ _rig_status() {
   # reading from a pipe eats the rest of the pipe — _ssh passes stdin to the
   # remote command — so the first pass of this printed one device out of seven.
   # `up` and `ports adopt` carry the same trap.
-  labels=$(_ssh "cd '$RDIR/labels' 2>/dev/null && grep -H '^by=' * 2>/dev/null | sed 's/:by=/ /'" 2>/dev/null)
+  labels=$(_mac labels-by </dev/null 2>/dev/null)
   printf '%-38s %-7s %-7s %-5s %-22s %s\n' UDID DRIVER RELAY MINE BY DEVICE
   rows=(); mapfile -t rows <<< "$booted"
   for l in "${rows[@]}"; do
@@ -235,13 +234,11 @@ _rig_down() {
   fi
   for d in $mine; do
     echo "$d  stopping driver, clearing label, shutting down"
-    _ssh "sh '$PLATFORM_SH' driver-down '$d' 2>/dev/null
-rm -f '$RDIR/labels/$d'
-sh '$PLATFORM_SH' shutdown '$d' 2>/dev/null; true" >/dev/null 2>&1 || true
+    _mac rig-down-one "${PLATFORM:-ios}" "$d" </dev/null >/dev/null 2>&1 || true
     _driver_disown "$d"
     n=$((n + 1))
   done
-  _ssh "rm -f '$(_rig_mine)'" >/dev/null 2>&1 || true
+  _mac rig-clear "$(_label_by)" </dev/null >/dev/null 2>&1 || true
   _driver_scan >/dev/null
   echo "rig down: $n device(s) this session booted. Nothing else was touched."
 }
@@ -272,7 +269,7 @@ _rig_reap() {  # _rig_reap [--shutdown]
   booted=$(_booted)
   [ -n "$booted" ] || { echo "no booted simulator on $(_where)"; return 0; }
   map=$(_driver_map --fresh)
-  claimed=$(_ssh "cat '$RIG_OWNED'/* 2>/dev/null" 2>/dev/null)
+  claimed=$(_mac rig-all </dev/null 2>/dev/null)
 
   # One round trip for every device's newest app-data write. An app container is
   # the only thing on a simulator that records USE: the device directory's own
@@ -284,7 +281,7 @@ _rig_reap() {  # _rig_reap [--shutdown]
   # old for a device driven all day; Documents/ and Library/ inside it gave the
   # same time as a recursive find over the whole container, for the cost of a
   # glob.
-  rows=$(_ssh "sh '$PLATFORM_SH' last-used")
+  rows=$(_mac platform "${PLATFORM:-ios}" last-used </dev/null)
 
   # One pass, into a variable: a `while read` fed by a pipe runs in a subshell,
   # so anything it decides is lost at the done.
@@ -327,7 +324,7 @@ _rig_reap() {  # _rig_reap [--shutdown]
   local u
   for u in $orphans; do
     echo "$u  shutting down"
-    _ssh "rm -f '$RDIR/labels/$u'; sh '$PLATFORM_SH' shutdown '$u' 2>/dev/null; true" >/dev/null 2>&1 || true
+    _mac label-clear-shutdown "${PLATFORM:-ios}" "$u" </dev/null >/dev/null 2>&1 || true
   done
   _driver_scan >/dev/null
   echo "rig reap: $n shut down, labels cleared. Claimed and same-day devices untouched."
@@ -337,7 +334,7 @@ _up_one() {  # _up_one <udid> <live-map> <ports-map>
   local udid=$1 map=$2 pmap=${3:-} port
   port=$(printf '%s\n' "$map" | awk -v d="$udid" '$1==d{print $2; exit}')
   if [ -n "$port" ] &&
-     [ "$(_ssh "curl -s -m 4 -o /dev/null -w '%{http_code}' http://127.0.0.1:$port/status")" = 200 ]; then
+     [ "$(_mac http-status "$port" </dev/null)" = 200 ]; then
     echo "$udid  already up on $port"
     # A driver that is already up is the truth, so make the map agree with it
     # rather than the other way round.
@@ -348,9 +345,7 @@ _up_one() {  # _up_one <udid> <live-map> <ports-map>
   fi
   port=$(_port_for "$udid" "$map" "$pmap")
   echo "$udid  starting on $port (about 30s)"
-  _ssh "mkdir -p '$RDIR'" >/dev/null
-  _push "$HERE/../remote/driverup.sh" "$RHELP/driverup.sh" || return 1
-  TMO=180 _ssh "RDIR='$RDIR' RHELP='$RHELP' sh '$PLATFORM_SH' driver-up '$udid' '$port' '$RDIR/drv'" || return 1
+  TMO=180 _mac platform "${PLATFORM:-ios}" driver-up "$udid" "$port" "$RDIR/drv" </dev/null || return 1
   # Remember it was us. A driver that disappears from the scan afterwards was
   # taken by something, and the note in _driver_bind can say so.
   _driver_own "$udid" "$port"
@@ -405,7 +400,7 @@ case "${1:-list}" in
       # under a peer mid-journey. Ports no longer move when it does (item 73),
       # so this is a warning about wasted time and interrupted work rather than
       # about landing on the wrong device.
-      _others=$(_ssh "grep -l . '$RDIR'/labels/* 2>/dev/null | xargs -r grep -L '$(_label_by)' 2>/dev/null" 2>/dev/null | sed 's|.*/||')
+      _others=$(_mac labels-not-by "$(_label_by)" </dev/null 2>/dev/null | sed 's|.*/||')
       if [ -n "$_others" ]; then
         echo "another session has named these devices on the wall:" >&2
         for _o in $_others; do echo "  $_o" >&2; done
@@ -467,21 +462,20 @@ case "${1:-list}" in
     u=${2:?usage: drivers.sh down <udid>}
     pid=$(_driver_map --fresh | awk -v d="$u" '$1==d{print $3; exit}')
     [ -n "$pid" ] || { echo "no driver for $u"; exit 0; }
-    _ssh "kill $pid 2>/dev/null; pkill -f 'test-without-building.*$u' 2>/dev/null; true" >/dev/null
+    _mac driver-stop "$pid" "$u" </dev/null >/dev/null
     _driver_scan >/dev/null
     _driver_disown "$u"
-    _ssh "rm -f '$RDIR/labels/$u'" >/dev/null 2>&1 || true
+    _mac label-clear "$u" </dev/null >/dev/null 2>&1 || true
     echo "stopped the driver for $u"
     ;;
   release)
     # The SessionEnd hook's: this session's labels and phone forwarders (item 197).
     _claims_release ;;
   down-all)
-    _ssh "pkill -f 'maestro-driver-iosUITests-Runner' 2>/dev/null
-          pkill -f 'test-without-building' 2>/dev/null; true" >/dev/null
+    _mac drivers-stop-all </dev/null >/dev/null
     _driver_scan >/dev/null
     _driver_disown
-    _ssh "rm -rf '$RDIR/labels'" >/dev/null 2>&1 || true
+    _mac labels-clear-all </dev/null >/dev/null 2>&1 || true
     echo "stopped every driver on $(_where)"
     ;;
   *) echo "usage: drivers.sh [list|up [udid]|down <udid>|down-all|release|rig [up|down|status]|ports [list|adopt|forget [udid]]]" >&2; exit 2 ;;

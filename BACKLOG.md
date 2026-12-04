@@ -951,6 +951,31 @@ on `/tmp/maestro-mac/ports.map`.
 - **Local and bridge transports** call the same dispatcher on this machine, so the suite runs every
   verb under `TRANSPORT=local`.
 
+**Built, 4 Dec 2026; the live check on the Mac is still to run.**
+- `skill/remote/dispatch.sh` is the forced command. A request is `md1 <version> <context> <verb>
+  <arg>...`, each value "a" plus its base64; anything else exits 64, runs nothing, and is logged in
+  `~/.maestro-drive/dispatch.log`. Exit 3 means the version's code is not on the Mac.
+- `skill/remote/verbs.sh` holds the verbs, each argument checked by shape: device ids, ports, numbers,
+  names, modules, and paths under the scratch folder, the checkout or `~/Library/Developer` with no
+  `..`. Read-only verbs for sessions: `sim-log`, `test-artefacts`, `test-artefact`, `docs-ask`, `jar`.
+- `skill/bin/macclient.sh` builds the request and sends it with the session key only
+  (`IdentitiesOnly=yes`, `IdentityAgent=none`); on exit 3 it runs `install-release` and asks again, or
+  for `dev` names `install.sh --dev`. `_mac` in lib.sh sends every Mac call through it; local and
+  bridge transports run `verbs.sh` on this machine.
+- No script copies code or sends shell to the Mac; a suite test greps `bin/` for it. `mac.sh` runs
+  one verb, and `--send` is gone. Files travel on stdin to the verb that uses them (`flow-run`,
+  `img-sips`), so there is no verb that puts a file in the scratch folder.
+- `install.sh --setup` adds the session key's line to `authorized_keys` itself, with the user's key,
+  rather than printing it.
+- Tests (skill suite, fail-first against `992c75c`: 34 of 35 failed there): each raw command class
+  from the transcripts refused, injection in an argument stored as text, paths, context and versions
+  refused, release install on exit 3, the dev message, every verb used or documented, no raw ssh left
+  in `bin/`, `mac.sh`, the client's key options, and the stdin linter now catching `_mac` in a piped
+  loop.
+- **To run on the Mac:** `install.sh --setup` and `install.sh --dev` by the user, the read-deny on
+  `~/.ssh/mac_rc` (setup.md § 2), then `drivers.sh up`, a journey and `wall.sh start` through the
+  session key, and the session key refused `id`.
+
 ## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
 
 **Part of the enforcement work (index, step 2).**

@@ -75,10 +75,9 @@ done
 [[ " ${bargs[*]} " == *" --variant "* ]] || [ -z "${BUILD_FLAVOR:-}" ] || bargs+=(--variant "$BUILD_FLAVOR")
 [[ " ${bargs[*]} " == *" --target "*  ]] || [ -z "${BUILD_TARGET:-}" ] || bargs+=(--target "$BUILD_TARGET")
 
-# Both modules run ON THE MAC, so these are their paths under $RDIR — where
-# bin/install.sh put them — not the ones in this checkout.
-FW=$("$HERE/runner.sh" rpath framework) || exit 1
-PL=$("$HERE/runner.sh" rpath platform)  || exit 1
+# Both modules run on the Mac, through the dispatcher's platform and framework
+# verbs, from the version's code there (item 183).
+FW=${RUNNER:-flutter}; PL=${PLATFORM:-ios}
 bargs+=(--platform "${PLATFORM:-ios}")
 
 # --- where it goes ----------------------------------------------------------
@@ -91,7 +90,7 @@ if [ "$detect" = 0 ] && [ "$no_install" = 0 ]; then
   if [ "$install_all" = 1 ]; then
     while IFS=$'\t' read -r u _rest; do
       [ -n "$u" ] && targets+=("$u")
-    done < <(_ssh "sh '$PL' devices --booted")
+    done < <(_mac platform "$PL" devices --booted </dev/null)
     [ ${#targets[@]} -gt 0 ] || { echo "build: --all, but no booted device on $(_where)" >&2; exit 2; }
   elif [ -n "${DEV:-}" ]; then
     "$HERE/runner.sh" platform claim "$DEV" || {
@@ -121,18 +120,9 @@ if [ "$detect" = 0 ] && [ "$no_install" = 0 ]; then
   [ ${#targets[@]} -gt 0 ] || { echo "build: --all, and every booted device is labelled by another session today" >&2; exit 2; }
 fi
 
-# The framework module's own build script, refreshed beside the module rather
-# than dropped at the top of $RDIR. Sent here as well as by bin/install.sh so a
-# build never depends on install.sh having been run.
-_ssh "mkdir -p '$RMODS/${RUNNER:-flutter}'" >/dev/null
-if [ -r "$HERE/../runners/${RUNNER:-flutter}/build.sh" ]; then
-  _push "$HERE/../runners/${RUNNER:-flutter}/build.sh" \
-        "$RMODS/${RUNNER:-flutter}/build.sh" || exit 1
-fi
-
 # --- detect: the framework reports, and nothing is built --------------------
 if [ "$detect" = 1 ]; then
-  _ssh "RDIR='$RDIR' sh '$FW' describe '$REPO' '${APP_ID:-}'"
+  _mac framework "$FW" describe "$REPO" "${APP_ID:-}" </dev/null
   exit $?
 fi
 
@@ -148,8 +138,7 @@ fi
 # with uncommitted changes is not a commit, and records none.
 s_commit=; s_ref=; s_dirty=0
 if [ "$skip_build" = 0 ]; then
-  src=$(_ssh "cd '$REPO' && git rev-parse HEAD && { git symbolic-ref -q --short HEAD || echo; } &&
-git status --porcelain -uno | wc -l" </dev/null 2>/dev/null)
+  src=$(_mac repo-head </dev/null 2>/dev/null)
   { read -r s_commit; read -r s_ref; read -r s_dirty; } <<< "$src"
   s_dirty=$(echo ${s_dirty:-0})
   if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
@@ -178,7 +167,7 @@ if [ "$skip_build" = 0 ]; then
     ios-device) export TMO=${BUILD_TMO:-1500}; bargs+=(--device "${DEV:-}") ;;
     *)          export TMO=${BUILD_TMO:-900} ;;
   esac
-  out=$(_ssh "RDIR='$RDIR' sh '$FW' build '$REPO' $(printf '%q ' "${bargs[@]}")") || exit 1
+  out=$(_mac framework "$FW" build "$REPO" "${bargs[@]}" </dev/null) || exit 1
   printf '%s\n' "$out"
   artifact=$(printf '%s\n' "$out" | sed -n 's/^artifact  *//p' | tail -1)
   [ -n "$artifact" ] || { echo "build: the build reported no artifact path, so there is
@@ -200,11 +189,7 @@ case "${PLATFORM:-ios}" in
   ios-device) export TMO=${INSTALL_TMO:-600} ;;
   *)          export TMO=${INSTALL_TMO:-300} ;;
 esac
-_ssh "rc=0
-for u in $(printf '%q ' "${targets[@]}"); do
-  sh '$PL' install \"\$u\" '$artifact' '${APP_ID:-}' || rc=1
-done
-exit \$rc"
+_mac install-all "$PL" "$artifact" "${APP_ID:-}" "${targets[@]}" </dev/null
 irc=$?
 
 # Which commit is now on each device (item 187): the installed build's
@@ -214,7 +199,7 @@ irc=$?
 # the records for these devices are removed instead, so none vouches for them.
 for u in "${targets[@]}"; do
   if [ "$irc" = 0 ]; then
-    _ssh "sh '$PL' installed-info '$u' '${APP_ID:-}'" </dev/null 2>/dev/null |
+    _mac platform "$PL" installed-info "$u" "${APP_ID:-}" </dev/null 2>/dev/null |
       python3 "$HERE/buildgate.py" installed "${APP_ID:-}" "$u" "$s_commit" ||
       echo "build: could not record which commit is installed on $u; the build gate checks it as before" >&2
   else

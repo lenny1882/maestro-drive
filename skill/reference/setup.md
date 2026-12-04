@@ -108,6 +108,59 @@ session — run it in your own terminal, where the network is unrestricted. Once
 per machine, not per network: `authorized_keys` is one file on the Mac whatever
 address reaches it.
 
+### The session key and the dispatcher (item 183)
+
+The key above is yours. Claude sessions use another, `~/.ssh/maestro_session`,
+whose line in the Mac's `authorized_keys` runs one program whatever the session
+asks for:
+
+```
+command="bash ~/.maestro-drive/dispatch.sh",restrict ssh-ed25519 AAAA... maestro-drive session
+```
+
+`dispatch.sh` runs only the toolkit's verbs (`remote/verbs.sh`, listed by
+`bin/mac.sh` with no argument), with every argument checked; any other command
+is refused, exit 64, and logged in `~/.maestro-drive/dispatch.log` on the Mac.
+`restrict` turns off port forwarding, agent forwarding and a terminal. The code
+the verbs run is a published release, which the dispatcher downloads from
+GitHub into `~/.maestro-drive/code/<version>` the first time a session asks for
+that version. No session can put code on the Mac.
+
+Once per Mac, after § 3 and § 4, run in Claude Code (or your terminal):
+
+```sh
+! ~/.claude/skills/maestro-drive/bin/install.sh --setup
+```
+
+It makes the session key if there is none, installs the dispatcher with your
+key, adds the session key's line, and ends by showing the session key run
+`ping` and be refused `id`.
+
+**Then keep your own key from the sessions.** A session that can read
+`~/.ssh/mac_rc` can run anything on the Mac with it. In `~/.claude/settings.json`,
+deny it to the Bash sandbox and to the file tools, which the sandbox does not
+cover:
+
+```json
+"sandbox": { "filesystem": { "denyRead": ["~/.ssh/mac_rc"] } },
+"permissions": { "deny": ["Read(~/.ssh/mac_rc)"] }
+```
+
+and do not load it into `ssh-agent`: a session can use a key the agent holds
+without reading the file. The toolkit's own calls use `IdentitiesOnly=yes` and
+no agent, so the deny costs them nothing.
+
+**Testing changes from a checkout of this repo.** A checkout asks the Mac for
+version `dev`, which the dispatcher never downloads: copy the checkout's code
+there with your key,
+
+```sh
+! <checkout>/skill/bin/install.sh --dev
+```
+
+and again after each change to `skill/remote/` or `skill/runners/`. This is
+for testing the toolkit only; using a released install never needs it.
+
 ## 3. `~/.ssh/config`
 
 This is the part that carries the routing, and it is not obvious. Inside the

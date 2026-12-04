@@ -53,13 +53,7 @@ newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail 
 # the tag and spends none of the API's hourly allowance. It skips drafts and
 # pre-releases, as the API does. The jar's name rather than `maestro --version`,
 # which starts a JVM.
-TMO=8 answer=$(_ssh '
-  p=$(command -v maestro 2>/dev/null)
-  [ -n "$p" ] && ls "$(dirname "$p")/../lib" 2>/dev/null | sed -n "s/^maestro-cli-\(.*\)\.jar$/installed \1/p" | head -1
-  for r in mobile-dev-inc/maestro lenny1882/maestro-drive; do
-    u=$(curl -sS -m 3 -o /dev/null -w "%{redirect_url}" "https://github.com/$r/releases/latest" 2>/dev/null)
-    echo "latest $r ${u##*/}"
-  done') || exit 0
+TMO=8 answer=$(_mac versions </dev/null) || exit 0
 
 have=$(printf '%s\n' "$answer" | sed -n 's/^installed //p')
 want=$(printf '%s\n' "$answer" | sed -n 's|^latest mobile-dev-inc/maestro cli-||p')

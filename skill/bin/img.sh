@@ -145,14 +145,11 @@ _with_mac_sips() {
     echo "img: no image tool on this machine — install ImageMagick (magick or convert)." >&2
     return 1
   fi
-  base=$(basename "$FILE")
-  r_in="$RDIR/img-in-$$-$base"; r_out="$RDIR/img-out-$$-$base"
-  _ssh "mkdir -p '$RDIR'" >/dev/null || return 1
-  _pick_host || return 1
-  _push "$FILE" "$r_in" || return 1
-  _ssh "$(_sips_script "$r_in" "$r_out")
-base64 < '$r_out'
-rm -f '$r_in' '$r_out'" | base64 -d > "$OUT.tmp" || { rm -f "$OUT.tmp"; return 1; }
+  # The image goes on stdin and comes back as base64, through the img-sips
+  # verb, which runs the same sips steps _sips_script writes (item 183).
+  local crop=-; [ -z "$CROP" ] || crop="$CH,$CW,$CY,$CX"
+  _mac img-sips "$ROT" "$crop" "${SCALE:--}" < "$FILE" \
+    | base64 -d > "$OUT.tmp" || { rm -f "$OUT.tmp"; return 1; }
   [ -s "$OUT.tmp" ] || { rm -f "$OUT.tmp"; echo "img: the Mac returned an empty image" >&2; return 1; }
   mv -f "$OUT.tmp" "$OUT"
 }

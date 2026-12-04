@@ -33,7 +33,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # call site 5). The same verb serves both sides: it curls through $grpc_proxy
 # when there is one, direct when there is not.
 FW_LOCAL=$("$HERE/runner.sh" path framework) || exit 1
-FW_REMOTE=$("$HERE/runner.sh" rpath framework) || exit 1
+FW_REMOTE=${RUNNER:-flutter}
 
 # Nothing captured: say which of the two reasons it was, and fix the one that
 # is fixable. An empty list means either "the app made no calls" or "capture was
@@ -78,12 +78,4 @@ d=$(_dev) || exit 1
 # loopback. The module curls direct there in both transports and the base URI is
 # the only difference between this and the fast path above: ssh does not forward
 # $grpc_proxy to the Mac, and locally lib.sh empties it (item 94, 4.2).
-_ssh "set -e
-V=\$(RDIR='$RDIR' sh '$FW_REMOTE' inspect '$d' '$RDIR/vmservice-$d')
-V=\$(printf '%s\\n' \"\$V\" | tail -1)
-B=\${V%% *}; I=\${V##* }
-if [ -z '$ARG' ]; then
-  RDIR='$RDIR' sh '$FW_REMOTE' traffic-list \"\$B\" \"\$I\"
-else
-  RDIR='$RDIR' sh '$FW_REMOTE' traffic-one \"\$B\" \"\$I\" '$ARG'
-fi"
+_mac traffic "$FW_REMOTE" "$d" ${ARG:+"$ARG"} </dev/null

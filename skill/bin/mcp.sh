@@ -53,11 +53,14 @@ server cannot pick the connection up once the session is running."
 fi
 rm -f "$_why"
 
-exec ssh \
+# Through the dispatcher's mcp verb (item 183). A ping first, so a release not
+# yet on the Mac is installed before the server's stdio is handed over.
+_mac ping </dev/null >/dev/null || exit 1
+_k=(); [ -r "$MD_SESSION_KEY" ] && _k=(-i "$MD_SESSION_KEY")
+exec ssh ${_k[@]+"${_k[@]}"} \
   -o BatchMode=yes \
   -o ServerAliveInterval=30 \
   -o ServerAliveCountMax=6 \
   "${SSH_OPTS[@]}" \
   "$MAC_HOST" \
-  "$REMOTE_ENV
-exec maestro mcp"
+  "$(_md_line mcp)"

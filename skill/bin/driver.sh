@@ -97,7 +97,7 @@ if [ -z "${MD_FRAME_CORRECTION:-}" ]; then
   else
     MD_FRAME_CORRECTION=1
     if [ -n "${FRAMEWORK_SH:-}" ] && [ -n "${REPO:-}" ]; then
-      _ssh "sh '$FRAMEWORK_SH' frame-correction '$REPO'" >/dev/null 2>&1 </dev/null; _fc_rc=$?
+      _mac framework "${RUNNER:-flutter}" frame-correction "$REPO" >/dev/null 2>&1 </dev/null; _fc_rc=$?
       case "$_fc_rc" in
         0) MD_FRAME_CORRECTION=1 ;;
         1|2) MD_FRAME_CORRECTION=0 ;;
@@ -154,7 +154,7 @@ _devdrv_hint() {
   # The verb self-gates: exit 2 means the question does not apply to this kind of
   # device, which is what a simulator udid gets, so nothing here needs to know
   # which kind it has.
-  if _ssh "sh '$PLATFORM_SH' locked '$DEV'" >/dev/null 2>&1; then
+  if _mac platform "${PLATFORM:-ios}" locked "$DEV" </dev/null >/dev/null 2>&1; then
     echo "  the device is LOCKED — unlock it and retry." >&2
     echo "  XCUITest cannot attach to a locked screen; it fails as a relay/connection" >&2
     echo "  error, not as a lock (item 46)." >&2
@@ -165,11 +165,7 @@ _devdrv_hint() {
   # match on the tail alone missed it (item 165: a flat iPhone 11 Pro got only
   # the item 46 note). The known-cause lines follow a @@match marker.
   local all
-  all=$(_ssh 'f=$HOME/devdrv-'"$DEV"'.log; [ -f "$f" ] || exit 0
-now=$(date +%s); m=$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null || echo 0)
-[ $((now - m)) -lt 600 ] || exit 0
-tail -6 "$f"; echo @@match
-grep -E "ScreenSizeHelper|Not implemented yet|Certificate is not trusted|explicitly trusted by the user" "$f" | head -3' 2>/dev/null)
+  all=$(_mac devdrv-log "$DEV" </dev/null 2>/dev/null)
   t=${all%%@@match*}; t=${t%$'\n'}
   [ -n "$t" ] || return 0
   echo "  ~/devdrv-$DEV.log on the Mac (the on-device driver) ends:" >&2
@@ -273,15 +269,12 @@ _start() {
     echo "nothing is listening on $DRIVER_PORT — bin/drivers.sh up ${DEV} (or bin/device.sh up ${DEV} for a phone)" >&2
     _devdrv_hint; return 1
   fi
-  _ssh "mkdir -p '$RDIR'" >/dev/null
-  _push "$HERE/../remote/relay.py" "$RHELP/relay.py" || return 1
-  # pkill matches any relay on this DPORT, whatever its target: a stale relay left
-  # pointing at the wrong port holds the socket and beats the correct one to it,
-  # so an exact <DPORT> <DRIVER_PORT> match would leave it running (seen live).
-  _ssh "lsof -nP -iTCP:$DRIVER_PORT -sTCP:LISTEN >/dev/null 2>&1 || { echo 'nothing listening on $DRIVER_PORT — bin/drivers.sh up ${DEV} (or bin/device.sh up ${DEV} for a phone)' >&2; exit 1; }
-pkill -f 'relay.py $DPORT ' 2>/dev/null
-cd '$RDIR' && nohup python3 '$RHELP/relay.py' $DPORT $DRIVER_PORT >/dev/null 2>&1 &
-sleep 1" || { _rebind && _start; return $?; }
+  # The relay-start verb stops any relay on this DPORT first, whatever its
+  # target: a stale relay left pointing at the wrong port holds the socket and
+  # beats the correct one to it (seen live).
+  _mac relay-start "$DPORT" "$DRIVER_PORT" </dev/null >/dev/null 2>&1 || {
+    echo "nothing listening on $DRIVER_PORT — bin/drivers.sh up ${DEV} (or bin/device.sh up ${DEV} for a phone)" >&2
+    _rebind && _start; return $?; }
   [ "$(_up)" = "200" ] || { _rebind && { _start; return $?; }
                             _ensure_device && { _start; return $?; }
                             echo "relay started but $BASE/status did not answer" >&2
@@ -370,7 +363,7 @@ _echo_rc() { local r=$?; echo; return $r; }
 # driver", which every other build and platform does.
 _applaunch() {  # _applaunch [app-id]
   local id=${1:-$APP_ID} out rc
-  out=$(TMO=120 _ssh "RDIR='$RDIR' sh '$PLATFORM_SH' launch '$(_dev)' '$id'" </dev/null 2>&1); rc=$?
+  out=$(TMO=120 _mac platform "${PLATFORM:-ios}" launch "$(_dev)" "$id" </dev/null 2>&1); rc=$?
   case "$rc" in
     0) [ -n "$out" ] && echo "$out" >&2; return 0 ;;
     2) _post launchApp "{\"bundleId\":\"$id\"}" ;;
@@ -379,7 +372,7 @@ _applaunch() {  # _applaunch [app-id]
 }
 _appkill() {  # _appkill [app-id]
   local id=${1:-$APP_ID} out rc
-  out=$(_ssh "RDIR='$RDIR' sh '$PLATFORM_SH' kill '$(_dev)' '$id'" </dev/null 2>&1); rc=$?
+  out=$(_mac platform "${PLATFORM:-ios}" kill "$(_dev)" "$id" </dev/null 2>&1); rc=$?
   case "$rc" in
     0) return 0 ;;
     2) _post terminateApp "{\"appId\":\"$id\"}" ;;
@@ -1046,7 +1039,7 @@ _build_gate() {
   [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || return 0
   local d info
   d=$(_dev) || return 1
-  info=$(_ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" 2>/dev/null)
+  info=$(_mac platform "${PLATFORM:-ios}" installed-info "$d" "$APP_ID" </dev/null 2>/dev/null)
   _installed_info_cached=$(printf '%s' "$info" | tr '\n' ' ')
   printf '%s\n' "$info" | python3 "$HERE/buildgate.py" check "$APP_ID" "$d"
 }
@@ -1117,7 +1110,7 @@ _fitness() {  # _fitness <journey-file> pass|fail
   if [ -z "$info" ] && [ -n "$d" ] && python3 "$HERE/buildgate.py" show "$APP_ID" "$d" >/dev/null 2>&1; then
     # only when the user has confirmed a build here, so a run with no build to
     # compare against never waits on the platform
-    info=$(_ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" 2>/dev/null | tr '\n' ' ')
+    info=$(_mac platform "${PLATFORM:-ios}" installed-info "$d" "$APP_ID" </dev/null 2>/dev/null | tr '\n' ' ')
     _installed_info_cached=$info
   fi
   [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && verb=mark
@@ -1202,7 +1195,7 @@ _journey() {  # _journey <file> <depth>
                   if ! _resolve "${a[1]}" >/dev/null 2>&1; then
                     _journey "$(_include_path "$file" "${a[2]}")" "$((depth + 1))" || rc=$?
                   fi ;;
-      clearstate) _ssh "sh '$PLATFORM_SH' uninstall '$(_dev)' '$APP_ID'; echo cleared" || rc=$? ;;
+      clearstate) { _mac platform "${PLATFORM:-ios}" uninstall "$(_dev)" "$APP_ID" </dev/null; echo cleared; } || rc=$? ;;
       *)          echo "journey: $file:$n unknown command '${a[0]}'" >&2; return 1 ;;
     esac
     if [ "$rc" -ne 0 ]; then
@@ -1262,7 +1255,7 @@ case "${1:-start}" in
           if _ports_here; then
             echo "no relay in local transport — nothing to stop. The driver itself: bin/drivers.sh down ${DEV}"
           else
-            _ssh "pkill -f 'relay.py $DPORT ' && echo stopped || echo 'not running'"
+            _mac relay-stop "$DPORT" </dev/null
           fi ;;
   info)   _start && curl -s -m 5 "$BASE/deviceInfo"; echo ;;
   hierarchy) _hier ;;
@@ -1315,7 +1308,7 @@ except Exception: print("")')
             fi ;;
   clear)    _clear "${2:?usage: $0 clear <pattern> [index]}" "${3:-}" ;;
   scrollto) _scrollto "${2:?usage: $0 scrollto <pattern> [up|down|left|right] [max-swipes]}" "${3:-down}" "${4:-20}" ;;
-  clearstate) _ssh "sh '$PLATFORM_SH' uninstall '$(_dev)' '$APP_ID'; echo cleared" ;;
+  clearstate) _mac platform "${PLATFORM:-ios}" uninstall "$(_dev)" "$APP_ID" </dev/null; echo cleared ;;
   swipe)    [ $# -ge 5 ] || { echo "usage: $0 swipe <x1> <y1> <x2> <y2> [duration]" >&2; exit 2; }
             _post swipeV2 "{\"appId\":\"$APP_ID\",\"startX\":$2,\"startY\":$3,\"endX\":$4,\"endY\":$5,\"duration\":${6:-0.4},$_appids}"; _echo_rc ;;
   orient)   # camelCase on the wire; PORTRAIT / LANDSCAPE_LEFT are rejected

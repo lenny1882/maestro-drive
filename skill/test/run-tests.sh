@@ -1036,6 +1036,7 @@ _driver_base(){ printf 'http://%s:%s' "$MAC_FQDN" "$DPORT"; }
 RHELP=/tmp/none; RMODS=/tmp/none/runners
 _driver_bind(){ return 0; }
 _ssh(){ return 0; }
+_mac(){ return 0; }
 # _push stands where scp was before item 94's 3.1; the real one is in lib.sh.
 _push(){ return 0; }
 LIBSH
@@ -1625,6 +1626,7 @@ cat >> "$GBIN/lib.sh" <<'GLIB'
 _dev(){ printf '%s' "$DEV"; }
 PLATFORM_SH=/stub/platform.sh
 _ssh(){ case "$*" in *installed-info*) printf 'container=/c/App.app\nepoch=1700000000\nversion=1.0\nbuild=%s\n' "${STUB_BUILD:-7}" ;; esac; }
+_mac(){ _ssh "$*"; }
 GLIB
 gdrv(){ PATH="$TMP/stub:$PATH" CURL_LOG="$TMP/curl.log" \
         FIXTURE="$FIX/iphone-portrait-keyboard-up.json" bash "$GBIN/driver.sh" "$@" 2>&1; }
@@ -1687,6 +1689,7 @@ DRVLOG='Testing started\nThe connection was invalidated\n** TEST EXECUTE FAILED 
 if ( DEV=devudid
      PLATFORM_SH=/x/platform.sh
      _ssh(){ case "$*" in *locked*) return 1 ;; *devdrv-*) printf "$DRVLOG" ;; esac; }
+     _mac(){ _ssh "$*"; }
      source <(sed -n '/^_devdrv_hint()/,/^}/p' "$REPO/bin/driver.sh")
      out=$(_devdrv_hint 2>&1)
      grep -q 'devdrv-devudid.log' <<< "$out" &&
@@ -1700,6 +1703,7 @@ fi
 if ( DEV=devudid
      PLATFORM_SH=/x/platform.sh
      _ssh(){ case "$*" in *locked*) return 0 ;; *devdrv-*) printf "$DRVLOG" ;; esac; }
+     _mac(){ _ssh "$*"; }
      source <(sed -n '/^_devdrv_hint()/,/^}/p' "$REPO/bin/driver.sh")
      out=$(_devdrv_hint 2>&1)
      grep -q 'LOCKED' <<< "$out" &&
@@ -1713,6 +1717,7 @@ fi
 # guards.
 if ( DEV=simudid; PLATFORM_SH=/x/platform.sh
      _ssh(){ case "$*" in *locked*) return 2 ;; *) return 0 ;; esac; }
+     _mac(){ _ssh "$*"; }
      source <(sed -n '/^_devdrv_hint()/,/^}/p' "$REPO/bin/driver.sh")
      out=$(_devdrv_hint 2>&1); [ -z "$out" ] ); then
   ok "no lock and no device log means no extra output (a simulator run is unaffected)"
@@ -1726,7 +1731,7 @@ HH="$TMP/hint165"; mkdir -p "$HH"
 _hint165() {  # _hint165 <log text>
   printf '%b' "$1" > "$HH/devdrv-devudid.log"
   ( DEV=devudid; PLATFORM_SH=/x/platform.sh
-    _ssh(){ case "$*" in *locked*) return 1 ;; *) HOME="$HH" bash -c "$*" ;; esac; }
+    _mac(){ case "$*" in *locked*) return 1 ;; *) HOME="$HH" RDIR="$HH" bash "$REPO/remote/verbs.sh" "$@" ;; esac; }
     source <(sed -n '/^_devdrv_hint()/,/^}/p' "$REPO/bin/driver.sh")
     _devdrv_hint 2>&1 ); }
 out=$(_hint165 'Device orientation is 5\nScreenSizeHelper.swift:99: Fatal error: Not implemented yet\nRestarting after unexpected exit\nTest Suite All tests failed\nExecuted 1 test, with 1 failure\nTest session results\n** TEST EXECUTE FAILED **\nTesting failed:\n\tmaestro-driver-iosUITests crashed\n')
@@ -1904,6 +1909,7 @@ _driver_bind(){ return 0; }
 _rebind(){ return 1; }
 _push(){ return 0; }
 _ssh(){ return 0; }
+_mac(){ return 0; }
 LIBSH
 cat > "$ASTUB/curl" <<'CURL'
 #!/usr/bin/env bash
@@ -3398,6 +3404,7 @@ _rebind(){ return 1; }
 _push(){ return 0; }
 _ssh(){ case "\$*" in *locked*) return 1 ;; esac
         echo "ScreenSizeHelper.swift:99: Fatal error: Not implemented yet"; return 0; }
+_mac(){ _ssh "\$*"; }
 LIBSH
 printf '#!/usr/bin/env bash\nfor a in "$@";do case "$a" in http*) u=$a;; esac;done\ncase "$u" in */status) printf 500;; *) printf "{}";; esac\n' > "$DSTUB/curl"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$DSTUB/scp"
@@ -3476,6 +3483,7 @@ _push(){ echo "PUSH \$*" >> "\$SSHLOG"; return 0; }
 _ssh(){ echo "SSH \$*" >> "\$SSHLOG"
         case "\$*" in *locked*) return 1 ;; esac
         return 0; }
+_mac(){ _ssh "\$*"; }
 LIBSH
 rm -f "$TMP/nrl.log"
 nrl_out=$(SSHLOG="$TMP/nrl.log" PATH="$DSTUB:$PATH" timeout 30 bash "$NRL/driver.sh" nodes 2>&1)
@@ -3545,6 +3553,7 @@ _urlhost(){ if [ "\$TRANSPORT" = local ]; then printf '127.0.0.1'; else printf '
 _where(){ printf 'stub'; }
 _push(){ return 0; }
 _ssh(){ echo "SSH \$*" >> "\$SSHLOG"; case "\$*" in *verify*) echo "[ok] ios: fine" ;; esac; return 0; }
+_mac(){ _ssh "\$*"; }
 LIBSH
 printf '#!/usr/bin/env bash\nfor a in "$@";do case "$a" in http*) u=$a;; esac;done\nprintf 200\n' > "$TMP/stub/curl"
 chmod +x "$TMP/stub/curl"
@@ -3560,16 +3569,16 @@ esac
 rm -f "$TMP/wl.log"
 SSHLOG="$TMP/wl.log" T_TRANSPORT=local T_PLATFORM=android PATH="$TMP/stub:$PATH" \
   timeout 30 bash "$WL/wall.sh" start >/dev/null 2>&1
-grep -q "wall.py' 9990 127.0.0.1" "$TMP/wl.log" 2>/dev/null \
+grep -q "wall-start 9990 127.0.0.1" "$TMP/wl.log" 2>/dev/null \
   && ok "and it binds the loopback, not every interface this machine is on" \
-  || no "and it binds the loopback, not every interface this machine is on" "started: $(grep -o "wall.py' [0-9]* [0-9.]*" "$TMP/wl.log" | head -1)"
+  || no "and it binds the loopback, not every interface this machine is on" "started: $(grep -o "wall-start [0-9]* [0-9.]*" "$TMP/wl.log" | head -1)"
 
 rm -f "$TMP/wl.log"
 SSHLOG="$TMP/wl.log" T_TRANSPORT=ssh T_FQDN=mac.local PATH="$TMP/stub:$PATH" \
   timeout 30 bash "$WL/wall.sh" start >/dev/null 2>&1
-grep -q "wall.py' 9990 0.0.0.0" "$TMP/wl.log" 2>/dev/null \
+grep -q "wall-start 9990 0.0.0.0" "$TMP/wl.log" 2>/dev/null \
   && ok "across ssh it still binds every interface — the browser is elsewhere" \
-  || no "across ssh it still binds every interface — the browser is elsewhere" "started: $(grep -o "wall.py' [0-9]* [0-9.]*" "$TMP/wl.log" | head -1)"
+  || no "across ssh it still binds every interface — the browser is elsewhere" "started: $(grep -o "wall-start [0-9]* [0-9.]*" "$TMP/wl.log" | head -1)"
 
 rm -f "$TMP/wl.log"
 wl_out=$(SSHLOG="$TMP/wl.log" T_TRANSPORT=local T_PLATFORM=android T_WALL_URL=http://tunnel:8080/ \
@@ -3578,9 +3587,9 @@ case "$wl_out" in
   *"http://tunnel:8080/"*) ok "WALL_URL still overrides the URL in local transport" ;;
   *) no "WALL_URL still overrides the URL in local transport" "said: $(printf '%s' "$wl_out" | tail -2)" ;;
 esac
-grep -q "wall.py' 9990 0.0.0.0" "$TMP/wl.log" 2>/dev/null \
+grep -q "wall-start 9990 0.0.0.0" "$TMP/wl.log" 2>/dev/null \
   && ok "and it takes the open bind with it — a tunnel reaches the wall from off this machine" \
-  || no "and it takes the open bind with it — a tunnel reaches the wall from off this machine" "started: $(grep -o "wall.py' [0-9]* [0-9.]*" "$TMP/wl.log" | head -1)"
+  || no "and it takes the open bind with it — a tunnel reaches the wall from off this machine" "started: $(grep -o "wall-start [0-9]* [0-9.]*" "$TMP/wl.log" | head -1)"
 
 # The SimulatorKit check is a question about iOS, and it ran before everything.
 rm -f "$TMP/wl.log"
@@ -4912,7 +4921,7 @@ grep -q '_rig_settle' <<< "$rigup" && ok "rig: a boot is waited out" \
 
 # a device the rig booted gets its wall label written OVER — the stale-label
 # half of item 67. _label_default deliberately never overwrites.
-sed -n '/^_rig_rename()/,/^}/p' "$REPO/bin/drivers.sh" | drain_grep -q "cat > '\$RDIR/labels" \
+sed -n '/^_rig_rename()/,/^}/p' "$REPO/bin/drivers.sh" | drain_grep -q "_mac label-set " \
   && ok "rig: a booted device is renamed, not merely filled in if blank" \
   || no "rig: a booted device is renamed, not merely filled in if blank" "still conditional"
 
@@ -5039,8 +5048,9 @@ reap() { # reap <claimed-udids> <driver-map> <rows> [--shutdown] -> the verdict 
     # platform's last-used; matching on the quoted path does not work through the
     # quotes, so discriminate on the verb instead.
     _ssh() { case "$*" in *last-used*) printf '%s' "$rws" ;;
-                          cat*)        printf '%s' "$T_CLAIMED" ;;
+                          cat*|rig-all*) printf '%s' "$T_CLAIMED" ;;
                           *)           : ;; esac; }
+    _mac(){ _ssh "$*"; }
     _rig_reap "$@" ) 2>&1
 }
 TDY=$(date +%Y%m%d)
@@ -5094,15 +5104,12 @@ echo "a dead session's wall label is reclaimed, a live one is not (item 67)"
 # The decision is made by the remote shell, so test the shell script it sends
 # rather than mocking ssh: same conditions, same order.
 LB="$TMP/labels"; mkdir -p "$LB"
+# The rules run as the dispatcher's label-default verb does them (item 183).
 reclaim(){ # reclaim <label-contents> <mine> <live-port-or-empty> <age-secs> -> WROTE|KEPT
-  local L="$LB/dev"; printf '%s' "$1" > "$L"
+  local RD="$LB/rd" L="$LB/rd/labels/dev"; mkdir -p "$RD/labels"; printf '%s' "$1" > "$L"
   touch -d "@$(( $(date +%s) - $4 ))" "$L" 2>/dev/null || touch -t "$(date -d @$(( $(date +%s) - $4 )) +%Y%m%d%H%M.%S)" "$L"
-  ( MINE=$2; PORT=$3; STALE=3600
-    if [ ! -s "$L" ]; then echo WROTE; exit 0; fi
-    if grep -qF "by=$MINE" "$L" 2>/dev/null; then echo KEPT; exit 0; fi
-    if [ -n "$PORT" ]; then echo KEPT; exit 0; fi
-    AGE=$(( $(date +%s) - $(stat -c %Y "$L") ))
-    if [ "$AGE" -gt "$STALE" ]; then echo WROTE; else echo KEPT; fi )
+  RDIR="$RD" bash "$REPO/remote/verbs.sh" label-default dev newname grp "$2" "$([ -n "$3" ] && echo 1 || echo 0)" 3600 2>/dev/null
+  grep -qx 'name=newname' "$L" && echo WROTE || echo KEPT
 }
 [ "$(reclaim "" "blue · aaa" "" 0)" = WROTE ] \
   && ok "label: a blank is filled" || no "label: a blank is filled" "not filled"
@@ -5142,7 +5149,7 @@ fi
   || no "label: a recently-named peer survives a torn-down driver" "renamed too eagerly"
 # a session-id mismatch alone must NOT be sufficient — two live sessions share
 # this Mac routinely (item 80)
-sed -n '/^_label_default()/,/^}/p' "$REPO/bin/lib.sh" | drain_grep -q 'AGE' \
+sed -n '/^  label-default)/,/;;$/p' "$REPO/remote/verbs.sh" | drain_grep -q 'AGE' \
   && ok "label: the reclaim needs age, not just a mismatch" \
   || no "label: the reclaim needs age, not just a mismatch" "mismatch alone would rename"
 
@@ -5162,18 +5169,19 @@ if ( . "$REPO/bin/lib.sh" >/dev/null 2>&1 <<< ""; type _label_default ) >/dev/nu
 else
   no "_label_default lives in lib.sh, for drivers.sh and device.sh both" "not in lib.sh"
 fi
-# Item 144: after a reboot empties /tmp, _helpers_ensure pushes the helpers back.
-out=$( ( _ports_here(){ return 1; }; RHELP=/x RMODS=/y RUNNER=flutter RDIR=/tmp/maestro-mac
-         _ssh(){ return 1; }
+# Items 144, 183: _helpers_ensure asks the Mac, in one round trip, whether this
+# version's code is there; _mac installs a missing release, or names a missing
+# dev copy. Nothing is pushed: no session copies code to the Mac.
+out=$( ( _fs_shared(){ return 1; }; _mac(){ echo "$*" > "$TMP/he.call"; return 3; }
          source <(sed -n '/^_helpers_ensure()/,/^}/p' "$REPO/bin/lib.sh")
-         mkdir -p "$TMP/fakebin"; HELPERS_INSTALL="$TMP/fakebin/install.sh"
-         printf '#!/bin/bash\necho PUSHED > "%s/pushed"\n' "$TMP" > "$HELPERS_INSTALL"
          _helpers_ensure; echo "rc=$?" ) 2>&1 )
-case "$out" in *"helpers are gone"*"rc=0"*) [ -f "$TMP/pushed" ] && ok "_helpers_ensure re-pushes the Mac's helpers when a reboot has removed them (item 144)" || no "_helpers_ensure re-pushes the Mac's helpers when a reboot has removed them (item 144)" "install.sh not run" ;;
-  *) no "_helpers_ensure re-pushes the Mac's helpers when a reboot has removed them (item 144)" "got: $out" ;; esac
-out=$( ( _ports_here(){ return 1; }; RHELP=/x RMODS=/y; _ssh(){ return 0; }
+[ "$out" = "rc=3" ] && [ "$(cat "$TMP/he.call" 2>/dev/null)" = ping ] \
+  && ok "_helpers_ensure is one ping, and fails with it when the version's code is not on the Mac (items 144, 183)" \
+  || no "_helpers_ensure is one ping, and fails with it when the version's code is not on the Mac (items 144, 183)" "got: $out"
+rm -f "$TMP/he.call"
+out=$( ( _fs_shared(){ return 0; }; _mac(){ echo "$*" > "$TMP/he.call"; return 1; }
          source <(sed -n '/^_helpers_ensure()/,/^}/p' "$REPO/bin/lib.sh"); _helpers_ensure; echo "rc=$?" ) 2>&1 )
-[ "$out" = "rc=0" ] && ok "and says nothing when they are there" || no "and says nothing when they are there" "got: $out"
+[ "$out" = "rc=0" ] && [ ! -e "$TMP/he.call" ] && ok "and locally asks nothing" || no "and locally asks nothing" "got: $out"
 
 echo "no ssh call sits inside a loop reading from stdin (item 84)"
 # The lint runs over the whole source, every time. _ssh passes stdin to the
@@ -5197,6 +5205,16 @@ CASE
 python3 "$REPO/bin/lint-stdin.py" "$LT/bad.sh" >/dev/null 2>&1 \
   && no "lint: it catches a pipe into while read" "passed a known-bad file" \
   || ok "lint: it catches a pipe into while read"
+cat > "$LT/badmac.sh" <<'CASE'
+list(){
+  _booted | while read -r u name; do
+    _mac label-clear "$u"
+  done
+}
+CASE
+python3 "$REPO/bin/lint-stdin.py" "$LT/badmac.sh" >/dev/null 2>&1 \
+  && no "lint: a _mac verb in the loop is caught too (item 183)" "passed a known-bad file" \
+  || ok "lint: a _mac verb in the loop is caught too (item 183)"
 
 cat > "$LT/bad2.sh" <<'CASE'
 list(){
@@ -5345,6 +5363,7 @@ _driver_base(){ printf 'http://%s:%s' "$MAC_FQDN" "$DPORT"; }
 RHELP=/tmp/none; RMODS=/tmp/none/runners; DEVICE_MAP=/tmp/none/devmap; PLATFORM_SH=/x/platform.sh
 _driver_bind(){ return 0; }
 _ssh(){ return 0; }
+_mac(){ return 0; }
 _push(){ return 0; }
 _dev(){ echo stub; }
 LIBSH
@@ -5482,7 +5501,10 @@ MAC_HOST="mac-a mac-b mac-c"; SSH_OPTS=(-o X=y)
 _fs_shared(){ return 1; }
 _dev(){ echo stub; }
 _pick_host(){ MAC_HOST=mac-b; }
-_ssh(){ if [ -n "${BENCH_REMOTE:-}" ]; then bash -c "$1"; else return 0; fi; }
+. "$BENCH_CLIENT"
+_mac(){ _pick_host; case "$1" in
+  bench) [ -n "${BENCH_REMOTE:-}" ] || return 0; RDIR=$BENCH_RDIR bash "$BENCH_VERBS" "$@" ;;
+  *) _mac_at "$MAC_HOST" "$@" ;; esac; }
 LIBSH
 sed -n '/^_no_phone()/,/^}/p' "$REPO/bin/lib.sh" >> "$B132/bin/lib.sh"
 cat > "$B132/stub/ssh" <<'SSHSH'
@@ -5491,12 +5513,13 @@ for a in "$@"; do printf '[%s]' "$a"; done >> "$SSH_LOG"; echo >> "$SSH_LOG"
 SSHSH
 chmod +x "$B132/stub/ssh"
 : > "$B132/ssh.log"
+export BENCH_CLIENT="$REPO/bin/macclient.sh" BENCH_VERBS="$REPO/remote/verbs.sh" BENCH_RDIR="$B132" MD_SESSION_KEY=/nonexistent
 out=$(PATH="$B132/stub:$PATH" SSH_LOG="$B132/ssh.log" bash "$B132/bin/bench.sh" 2>&1)
 case "$out" in
   *"ended stub's driver"*"drivers.sh up stub"*) ok "bench.sh says it ended the driver and how to bring it back" ;;
   *) no "bench.sh says it ended the driver and how to bring it back" "$out" ;;
 esac
-[ "$(grep -c '\[mac-b\]\[true\]$' "$B132/ssh.log")" = 3 ] && ! grep -q 'mac-a' "$B132/ssh.log" \
+[ "$(grep -c '\[mac-b\]\[bash ~/.maestro-drive/dispatch.sh md1 [^]]* ping\]$' "$B132/ssh.log")" = 3 ] && ! grep -q 'mac-a' "$B132/ssh.log" \
   && ok "each round trip goes to the one picked alias" \
   || no "each round trip goes to the one picked alias" "$(cat "$B132/ssh.log")"
 
@@ -5568,7 +5591,7 @@ case "$(ucr)" in
   *"(step 3)"*) no "the prebuilt driver at the right version is enough" "$(ucr)" ;;
   *) ok "the prebuilt driver at the right version is enough" ;;
 esac
-grep -q "sh '\$RDIR/upgradecheck.sh'" "$REPO/bin/preflight.sh" \
+grep -q '_mac preflight' "$REPO/bin/preflight.sh" && grep -q 'sh "$RHELP/upgradecheck.sh"' "$REPO/remote/verbs.sh" \
   && ok "preflight runs it" || no "preflight runs it" "no call"
 
 echo
@@ -5583,10 +5606,12 @@ tar czf "$D133/docs.tgz" -C "$D133/ball" pages urls.txt VERSION
 cat > "$D133/bin/lib.sh" <<LIBSH
 RDIR=/tmp/none; LDIR=$D133/l
 _where(){ echo stub; }
-_ssh(){ printf '%s' "\$1" > "$D133/remote.sh"; }
+_mac(){ :; }; _fs_shared(){ return 0; }
 _pull(){ cp "$D133/docs.tgz" "\$2"; }
 LIBSH
 out=$(bash "$D133/bin/docs-refresh.sh" --into "$D133/dest" 2>&1)
+# The download runs on the Mac as the docs-mirror verb (item 183).
+sed -n '/^  docs-mirror)/,/;;$/p' "$REPO/remote/verbs.sh" > "$D133/remote.sh"
 grep -o 'curl [^|]*' "$D133/remote.sh" | grep -v -- '-sSL' \
   && no "every curl follows redirects" "see above" \
   || { [ "$(grep -c 'curl ' "$D133/remote.sh")" -ge 2 ] \
@@ -5720,13 +5745,14 @@ cp "$REPO/bin/wall.sh" "$WK/bin/"
 cat > "$WK/bin/lib.sh" <<'LIBSH'
 RDIR=$WK_RDIR; RHELP=$WK_RDIR; RMODS=$WK_RDIR; WALLPORT=9990; WALL_URL=http://stub.invalid/
 _ports_here(){ return 1; }
-_ssh(){ case "$1" in *"simulator-server verify"*) printf '%s\n' "${WK_VERIFY:-[ok] ios: fine}" ;; *) sh -c "$1" ;; esac; }
+_mac(){ case "$1" in simkit-verify) printf '%s\n' "${WK_VERIFY:-[ok] ios: fine}" ;; *) RDIR=$WK_RDIR bash "$WK_VERBS" "$@" ;; esac; }
+_labels_reclaim(){ :; }
 _where(){ echo stub; }
 LIBSH
 printf '#!/bin/sh\nexit "${WK_PGREP:-0}"\n' > "$WK/stub/pgrep"
 printf '#!/bin/sh\nprintf 000\n' > "$WK/stub/curl"
 chmod +x "$WK/stub/"*
-wk(){ PATH="$WK/stub:$PATH" WK_RDIR="$WK/rdir" bash "$WK/bin/wall.sh" "$@" 2>&1; }
+wk(){ PATH="$WK/stub:$PATH" WK_RDIR="$WK/rdir" WK_VERBS="$REPO/remote/verbs.sh" bash "$WK/bin/wall.sh" "$@" 2>&1; }
 case "$(wk log)" in
   *"log was deleted while it ran"*) ok "wall.sh log says the running wall's log has gone" ;;
   *) no "wall.sh log says the running wall's log has gone" "$(wk log)" ;;
@@ -5764,6 +5790,7 @@ cat > "$UN/bin/lib.sh" <<'LIBSH'
 echo "config.sh saying something of its own"
 _ssh(){ echo x >> "$UN_CALLS"; [ -n "${UN_HANG:-}" ] && sleep 20; [ -n "${UN_DOWN:-}" ] && return 255
         printf '%s\n' "$UN_ANSWER"; }
+_mac(){ _ssh "$*"; }
 LIBSH
 un(){ HOME="$UN/home" TMPDIR="$UN/tmp" UN_CALLS="$UN/calls" CLAUDE_CODE_SESSION_ID= bash "$UN/bin/update-notice.sh" "$@"; }
 UN_NEWER='installed 2.8.0
@@ -6261,6 +6288,7 @@ sed -i 's|JOURNEY_DIR=/tmp/none|JOURNEY_DIR=${JOURNEY_DIR:-/tmp/none}|' "$DB2/li
 # The build gate runs in a session: this stub reports an installed build, and the
 # session's HOME carries the user's confirmation of it.
 printf '%s\n' "_ssh(){ case \"\$*\" in *installed-info*) printf 'container=/c\\nepoch=7\\n' ;; esac; return 0; }" >> "$DB2/lib.sh"
+echo '_mac(){ _ssh "$*"; }' >> "$DB2/lib.sh"
 echo '_dev(){ printf "%s" "$DEV"; }' >> "$DB2/lib.sh"
 echo 'PLATFORM_SH=/tmp/none/platform.sh' >> "$DB2/lib.sh"
 printf 'container=/c\nepoch=7\n' | HOME="$TMP/fh-s" python3 "$REPO/bin/buildgate.py" confirm test.app stub x >/dev/null
@@ -6275,6 +6303,7 @@ out=$(PATH="$TMP/stub:$PATH" FIXTURE="$FIX/iphone-portrait-keyboard-up.json" JOU
 # driver.sh asks the framework once and passes the answer to resolve.py (item 188).
 DB3="$TMP/dbin188"; cp -r "$DBIN" "$DB3"
 echo '_ssh(){ case "$*" in *frame-correction*) return "${FC_RC:-0}" ;; esac; return 0; }' >> "$DB3/lib.sh"
+echo '_mac(){ _ssh "$*"; }' >> "$DB3/lib.sh"
 echo 'FRAMEWORK_SH=/tmp/none/framework.sh; REPO=/r; LDIR=${LDIR:-/tmp/none}' >> "$DB3/lib.sh"
 mkdir -p "$TMP/ld188a" "$TMP/ld188b" "$TMP/stub188"
 # the fixture's screen is an iPhone 16's, 393x852
@@ -6533,8 +6562,9 @@ _app_vars(){ :; }; _dev(){ echo devA; }; _no_phone(){ return 0; }; _pull(){ :; }
 _ssh(){ case "\$*" in
   *frame-correction*) return \${FC_RC:-1} ;;
   *installed-info*)   printf '%s\n' "\${INFO:-container=c1 epoch=1}" | tr ' ' '\n' ;;
-  *"maestro --device"*) cat >/dev/null; echo "ran maestro"; return \${FLOW_RC:-0} ;;
+  *"maestro --device"*|*flow-run*) cat >/dev/null; echo "ran maestro"; return \${FLOW_RC:-0} ;;
 esac; }
+_mac(){ _ssh "\$*"; }
 LIBSH
 printf 'container=c1\nepoch=1\n' | HOME="$XH" python3 "$FB/buildgate.py" confirm test.app devA test >/dev/null
 fl(){ HOME="$XH" TMPDIR="$TMP/flowtmp" CLAUDE_CODE_SESSION_ID=s192 bash "$FB/flow.sh" -q "$@" 2>&1; }
@@ -6597,6 +6627,7 @@ cat > "$CB/lib.sh" <<'LIBSH'
 APP_ID=test.app; PLATFORM_SH=/r/platform.sh
 _dev(){ echo devP; }; _helpers_ensure(){ :; }
 _ssh(){ printf 'version=3.0.10-uat\nbuild=44\n'; }
+_mac(){ _ssh "$*"; }
 LIBSH
 out=$(MD_BUILDS_DIR="$TMP/cbs1" TMPDIR="$TMP" CLAUDE_CODE_SESSION_ID=s194 bash "$CB/confirm-build.sh" uat 2>&1); rc=$?
 [ "$rc" = 2 ] && [ ! -e "$TMP/cbs1/test.app@devP.json" ] && ok "in a session confirm-build.sh needs --said" \
@@ -6692,7 +6723,7 @@ out=$(env -u CLAUDE_CODE_SESSION_ID "${sgenv[@]}" timeout 60 bash "$REPO/bin/bui
 # refuses a build from another commit than the confirmed source.
 git -C "$SG/repo" reset -q --hard "$c1"; rm -f "$SG/builds/"*
 mkdir -p "$SG/mods/stubfw" "$SG/mods/stubp"
-printf '#!/bin/sh\n[ "$1" = build ] && echo "artifact /stub/$(git -C "$2" rev-parse --short HEAD).app"\nexit 0\n' > "$SG/mods/stubfw/framework.sh"
+printf '#!/bin/sh\n[ "$1" = build ] && echo "artifact $2/build/$(git -C "$2" rev-parse --short HEAD).app"\nexit 0\n' > "$SG/mods/stubfw/framework.sh"
 cat > "$SG/mods/stubp/platform.sh" <<'STUB'
 #!/bin/sh
 case $1 in
@@ -6727,7 +6758,7 @@ out=$(printf 'version=1.0\nbuild=other\n' | MD_BUILDS_DIR="$SG/builds" python3 "
   || no "a build installed outside build.sh is checked as before" "rc=$rc: $out"
 # --install-only knows the commit its artefact was built from.
 rm -f "$SG/builds/installed-test.app@DEVX.json"; git -C "$SG/repo" checkout -q main
-out=$(env -u CLAUDE_CODE_SESSION_ID "${bgenv[@]}" timeout 60 bash "$REPO/bin/build.sh" --all --install-only "/stub/${c1:0:7}.app" 2>&1); rc=$?
+out=$(env -u CLAUDE_CODE_SESSION_ID "${bgenv[@]}" timeout 60 bash "$REPO/bin/build.sh" --all --install-only "$SG/repo/build/${c1:0:7}.app" 2>&1); rc=$?
 { [ "$rc" = 0 ] && grep -q "\"commit\": \"$c1\"" "$SG/builds/installed-test.app@DEVX.json" 2>/dev/null; } \
   && ok "build.sh --install-only records the commit its artefact was built from" \
   || no "build.sh --install-only records the commit its artefact was built from" "rc=$rc: $out $(cat "$SG/builds/installed-test.app@DEVX.json" 2>&1)"
@@ -6966,6 +6997,7 @@ cat >> "$LBIN/lib.sh" <<'LLIB'
 _dev(){ printf '%s' "$DEV"; }
 PLATFORM_SH=/stub/platform.sh
 _ssh(){ echo "$1" >> "$SSH_LOG"; case "$1" in *" launch "*|*" kill "*) echo "module said"; return "${MOD_RC:-0}" ;; esac; }
+_mac(){ _ssh "$*"; }
 LLIB
 # Its own curl stub: an earlier test replaced $TMP/stub/curl with one that
 # answers 200 to everything and logs nothing.
@@ -6989,7 +7021,7 @@ ldrv(){ PATH="$TMP/stub196:$PATH" CURL_LOG="$TMP/curl.log" SSH_LOG="$TMP/ssh196.
 for _v in launch kill; do
   case $_v in launch) _r=launchApp ;; kill) _r=terminateApp ;; esac
   : > "$TMP/curl.log"; : > "$TMP/ssh196.log"; out=$(MOD_RC=0 ldrv $_v); rc=$?
-  [ "$rc" = 0 ] && grep -q "sh '/stub/platform.sh' $_v 'stub' 'test.app'" "$TMP/ssh196.log" && ! grep -q "/$_r" "$TMP/curl.log" \
+  [ "$rc" = 0 ] && grep -q "^platform ios $_v stub test.app$" "$TMP/ssh196.log" && ! grep -q "/$_r" "$TMP/curl.log" \
     && ok "driver.sh $_v: the module did it, so no /$_r" || no "driver.sh $_v: the module did it, so no /$_r" "rc=$rc: $out / $(cat "$TMP/ssh196.log")"
   : > "$TMP/curl.log"; out=$(MOD_RC=2 ldrv $_v); rc=$?
   [ "$rc" = 0 ] && grep -q "/$_r" "$TMP/curl.log" \
@@ -7000,7 +7032,118 @@ for _v in launch kill; do
 done
 printf 'kill\nlaunch\n' > "$TMP/l196.journey"
 : > "$TMP/curl.log"; : > "$TMP/ssh196.log"; out=$(MOD_RC=0 ldrv script "$TMP/l196.journey"); rc=$?
-[ "$rc" = 0 ] && [ "$(grep -c "platform.sh' \(kill\|launch\) " "$TMP/ssh196.log")" = 2 ] && ! grep -q '/launchApp\|/terminateApp' "$TMP/curl.log" \
+[ "$rc" = 0 ] && [ "$(grep -c "^platform ios \(kill\|launch\) " "$TMP/ssh196.log")" = 2 ] && ! grep -q '/launchApp\|/terminateApp' "$TMP/curl.log" \
   && ok "the journey verbs kill and launch go to the module too" || no "the journey verbs kill and launch go to the module too" "rc=$rc: $out / $(cat "$TMP/ssh196.log")"
+
+echo
+echo "the Mac runs only the toolkit's verbs (item 183)"
+# A fake Mac: a home with the dispatcher and a dev code folder that is this
+# checkout, and an ssh stub that hands its last argument to the dispatcher as
+# SSH_ORIGINAL_COMMAND, as the session key's forced command does.
+FM="$TMP/fakemac183"; mkdir -p "$FM/home/.maestro-drive/code" "$FM/rd" "$FM/stub"
+cp "$REPO/remote/dispatch.sh" "$FM/home/.maestro-drive/dispatch.sh"
+ln -sfn "$REPO" "$FM/home/.maestro-drive/code/dev"
+cat > "$FM/stub/ssh" <<SSHSH
+#!/usr/bin/env bash
+for a in "\$@"; do printf '[%s]' "\$a"; done >> "$FM/ssh.log"; echo >> "$FM/ssh.log"
+HOME="$FM/home" MD_RDIR="$FM/rd" SSH_ORIGINAL_COMMAND="\${@: -1}" exec bash "$FM/home/.maestro-drive/dispatch.sh"
+SSHSH
+chmod +x "$FM/stub/ssh"
+fm(){ HOME="$FM/home" MD_RDIR="$FM/rd" SSH_ORIGINAL_COMMAND="$1" bash "$FM/home/.maestro-drive/dispatch.sh" 2>&1; }
+
+# Each raw command class the transcripts show sessions running round a
+# refusal, and the shapes ssh itself sends (scp, a shell): every one refused,
+# exit 64, and none of them ran.
+for raw in "xcrun simctl erase all" "xcrun simctl boot 0000AAAA" "xcrun simctl uninstall booted x.y" \
+           "flutter build ios --simulator" "maestro test flow.yaml" "pkill -f relay.py" \
+           "sed -i s/a/b/ /tmp/maestro-mac/ports.map" "scp -t /tmp/x" "bash -c id" "sh" \
+           "touch $FM/pwned" "md1 dev a touch $FM/pwned" 'md1 dev a $(touch '"$FM"'/pwned) ping' \
+           "bash ~/.maestro-drive/dispatch.sh touch $FM/pwned"; do
+  out=$(fm "$raw"); rc=$?
+  [ "$rc" = 64 ] && grep -q 'refused' <<< "$out" && [ ! -e "$FM/pwned" ] \
+    && ok "refused: $raw" || no "refused: $raw" "rc=$rc: $out"
+done
+grep -q 'refused: not a toolkit request: xcrun simctl erase all' "$FM/home/.maestro-drive/dispatch.log" \
+  && ok "each refusal is in the Mac's dispatch.log" || no "each refusal is in the Mac's dispatch.log" "$(tail -3 "$FM/home/.maestro-drive/dispatch.log" 2>&1)"
+
+# The client's request, through the stub ssh, end to end.
+. "$REPO/bin/macclient.sh"
+# dev: the code folder this fake Mac has, from a checkout or an installed copy.
+# REPO here is this suite's, not a Mac checkout: the context goes empty.
+fmac(){ REPO= RJAVA= RMAESTRO= PATH="$FM/stub:$PATH" MD_CODE_VERSION=${MD_CODE_VERSION:-dev} MD_SESSION_KEY=/nonexistent SSH_OPTS=() _mac_at fake "$@" 2>&1; }
+out=$(fmac ping); [ "$out" = "maestro-drive dev" ] && ok "a verb runs: ping" || no "a verb runs: ping" "$out"
+U=0000AAAA-1111-2222-3333-444455556666
+fmac label-set "$U" 'it'"'"'s $(touch '"$FM"'/pwned2); `id`' grp 'blue · abc1234' >/dev/null
+[ ! -e "$FM/pwned2" ] && grep -qxF 'name=it'"'"'s $(touch '"$FM"'/pwned2); `id`' "$FM/rd/labels/$U" \
+  && ok "an argument with quotes, \$( ) and backticks is stored as text, never run" \
+  || no "an argument with quotes, \$( ) and backticks is stored as text, never run" "$(cat "$FM/rd/labels/$U" 2>&1)"
+out=$(fmac label-rows "$U"); case "$out" in "$U|"*"|blue · abc1234|it's"*) ok "the label reads back through label-rows" ;; *) no "the label reads back through label-rows" "$out" ;; esac
+fmac ports-set "$U" 22087 >/dev/null; [ "$(fmac ports-read)" = "$U 22087" ] && ok "ports-set and ports-read" || no "ports-set and ports-read" "$(fmac ports-read)"
+out=$(fmac label-set '../../etc/x' n g b); rc=$?
+[ "$rc" = 64 ] && [ ! -e "$FM/etc" ] && ok "a device id that is a path is refused" || no "a device id that is a path is refused" "rc=$rc: $out"
+out=$(fmac platform ios screenshot X /etc/passwd); rc=$?
+[ "$rc" = 64 ] && grep -q 'outside the scratch folder' <<< "$out" && ok "a module path argument outside the scratch folder, checkout and simulators is refused" \
+  || no "a module path argument outside the scratch folder, checkout and simulators is refused" "rc=$rc: $out"
+out=$(fmac platform ios screenshot X "$FM/rd/../../x"); rc=$?
+[ "$rc" = 64 ] && ok "a path with .. is refused" || no "a path with .. is refused" "rc=$rc: $out"
+out=$(fmac nosuchverb); rc=$?
+[ "$rc" = 64 ] && grep -q 'no verb named nosuchverb' <<< "$out" && ok "an unknown verb is refused" || no "an unknown verb is refused" "rc=$rc: $out"
+out=$(fmac 'git status'); rc=$?
+[ "$rc" = 64 ] && ok "a command as a verb name is refused" || no "a command as a verb name is refused" "rc=$rc: $out"
+out=$(fm "md1 dev $(printf a; printf 'REPO=/tmp/x' | base64) ping"); rc=$?
+[ "$rc" = 64 ] && grep -q 'under a scratch or code folder' <<< "$out" && ok "a checkout under /tmp is refused as the context" \
+  || no "a checkout under /tmp is refused as the context" "rc=$rc: $out"
+out=$(fm "md1 dev $(printf a; printf 'PATH=/x' | base64) ping"); rc=$?
+[ "$rc" = 64 ] && ok "a context key other than REPO, RJAVA, RMAESTRO is refused" || no "a context key other than REPO, RJAVA, RMAESTRO is refused" "rc=$rc: $out"
+out=$(MD_CODE_VERSION=9.9.9 fmac ping 2>&1); rc=$?
+grep -q 'version 9.9.9 is not installed' <<< "$out" && grep -q 'installing it there from GitHub' <<< "$out" \
+  && grep -q 'install-release' "$FM/ssh.log" 2>/dev/null; [ $? = 0 ] && ok "a release not on the Mac is installed through install-release, then asked again" \
+  || no "a release not on the Mac is installed through install-release, then asked again" "rc=$rc: $out"
+rm "$FM/home/.maestro-drive/code/dev"
+out=$(fmac ping 2>&1); rc=$?
+[ "$rc" = 3 ] && grep -q 'install.sh --dev' <<< "$out" && ! grep -q 'from GitHub' <<< "$out" \
+  && ok "dev code not on the Mac is named, with the user's install.sh --dev" || no "dev code not on the Mac is named, with the user's install.sh --dev" "rc=$rc: $out"
+out=$(fm "md1 dev a install-release"); rc=$?
+[ "$rc" = 64 ] && ok "a session cannot install dev code through the dispatcher" || no "a session cannot install dev code through the dispatcher" "rc=$rc: $out"
+ln -sfn "$REPO" "$FM/home/.maestro-drive/code/dev"
+
+# Every verb bin/ asks for is one verbs.sh has, and every verb verbs.sh has is
+# asked for (or is ping, mcp's stdio, or a setup verb init.sh asks by _mac_at).
+have=$(sed -n 's/^  \([a-z][a-z0-9-]*\)) .*/\1/p; s/^  \([a-z][a-z0-9-]*\))$/\1/p' "$REPO/remote/verbs.sh" | sort -u)
+used=$(cat "$REPO"/bin/*.sh | grep -o '_mac\(_at "[^"]*"\)\? [a-z][a-z0-9-]*' | awk '{print $NF}' | sort -u)
+grep -q '_md_line mcp' "$REPO/bin/mcp.sh" || used="$used"$'\n'"mcp-missing"
+miss=$(comm -13 <(echo "$have") <(echo "$used")); unused=$(comm -23 <(echo "$have") <(echo "$used") | grep -vx 'ping\|get\|install-release\|mcp')
+[ -z "$miss" ] && ok "every verb bin/ asks for is in verbs.sh" || no "every verb bin/ asks for is in verbs.sh" "missing: $miss"
+# A verb no script asks for is one the docs give sessions as mac.sh <verb>.
+undoc=; for v in $unused; do grep -rqE "mac\.sh $v( |\$|\`)" "$REPO"/SKILL.md "$REPO"/reference/*.md || undoc="$undoc $v"; done
+[ -z "$undoc" ] && ok "every verb in verbs.sh is asked for by a script or given in the docs" \
+  || no "every verb in verbs.sh is asked for by a script or given in the docs" "neither:$undoc"
+# The docs give sessions no command the Mac now refuses.
+left=$(grep -rnE "mac\.sh '|mac\.sh \"|mac\.sh --send" "$REPO"/SKILL.md "$REPO"/reference/*.md "$REPO"/physical-device.md "$REPO"/runners 2>/dev/null)
+[ -z "$left" ] && ok "no doc gives mac.sh a raw command" || no "no doc gives mac.sh a raw command" "$left"
+mkdir -p "$FM/home/.maestro/lib"; : > "$FM/home/.maestro/lib/maestro-x.jar"
+for bad in "sim-log ../x 90 Runner" "sim-log $U 90 a;b" "test-artefact ../../.ssh/id" "docs-ask ../etc q" \
+           "docs-ask https://evil.example/x q" "jar javap a;id" "jar cat ../x" "jar run x"; do
+  read -r -a bv <<< "$bad"
+  out=$(fmac "${bv[@]}"); rc=$?
+  [ "$rc" = 64 ] && ok "refused: $bad" || no "refused: $bad" "rc=$rc: $out"
+done
+: > "$FM/key"; : > "$FM/ssh.log"
+PATH="$FM/stub:$PATH" REPO= MD_CODE_VERSION=dev MD_SESSION_KEY="$FM/key" SSH_OPTS=() _mac_at fake ping >/dev/null 2>&1
+grep -qF "[-i][$FM/key][-o][IdentitiesOnly=yes][-o][IdentityAgent=none]" "$FM/ssh.log" \
+  && ok "with the session key the client offers no other key and no agent" \
+  || no "with the session key the client offers no other key and no agent" "$(cat "$FM/ssh.log")"
+# No script sends shell to the Mac any more: the only ssh left is the client's
+# own, install.sh's with the user's key, and _ssh itself (kept for packages
+# built on lib.sh).
+raw=$(grep -n '_ssh "\|_ssh '"'"'\|_push \|ssh "\${SSH_OPTS' "$REPO"/bin/*.sh | grep -v ':[0-9]*: *#' \
+      | grep -v '^[^:]*/lib.sh:\|^[^:]*/install.sh:\|^[^:]*/macclient.sh:')
+[ -z "$raw" ] && ok "no script in bin/ sends shell or copies code to the Mac" || no "no script in bin/ sends shell or copies code to the Mac" "$raw"
+out=$(TRANSPORT=local bash "$REPO/bin/mac.sh" --send /etc/hostname 2>&1); rc=$?
+[ "$rc" = 2 ] && grep -q 'gone' <<< "$out" && ok "mac.sh --send is gone" || no "mac.sh --send is gone" "rc=$rc: $out"
+out=$(TRANSPORT=local RDIR="$FM/rd" bash "$REPO/bin/mac.sh" 'git status' 2>&1); rc=$?
+[ "$rc" = 64 ] && ok "mac.sh with a raw command is refused" || no "mac.sh with a raw command is refused" "rc=$rc: $out"
+out=$(TRANSPORT=local RDIR="$FM/rd" bash "$REPO/bin/mac.sh" ping 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -q 'maestro-drive' <<< "$out" && ok "mac.sh runs a verb" || no "mac.sh runs a verb" "rc=$rc: $out"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

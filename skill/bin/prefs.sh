@@ -21,7 +21,7 @@ d=$(_dev) || exit 1
 # and a plist on iOS, /data/data and shared_prefs XML on Android. WHICH keys are
 # the app's own is the framework's: shared_preferences writes every key as
 # flutter.<key>, AsyncStorage does not use the platform store at all.
-PL=$("$HERE/runner.sh" rpath platform) || exit 1
+PL=${PLATFORM:-ios}
 
 raw=false; all=false; filter=
 case "${1:-}" in
@@ -38,7 +38,5 @@ if [ -z "$filter" ] && ! $raw && ! $all; then
   filter=$("$HERE/runner.sh" framework prefs-prefix 2>/dev/null) || filter=
 fi
 
-_ssh "
-RDIR='$RDIR' sh '$PL' prefs-flush '$d' '$APP_ID' >/dev/null 2>&1
-RDIR='$RDIR' sh '$PL' prefs-read $($raw && echo --raw) '$d' '$APP_ID'" \
+_mac prefs "$PL" "$d" "$APP_ID" "$($raw && echo 1 || echo 0)" </dev/null \
   | { if [ -n "$filter" ] && ! $raw && ! $all; then grep -i -- "$filter"; else cat; fi; }

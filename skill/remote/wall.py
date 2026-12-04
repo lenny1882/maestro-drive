@@ -51,9 +51,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 # The platform runner, beside this file's own directory on the Mac (BACKLOG item
 # 87). Which devices exist, and what streams one of them, are the two platform
 # questions the wall asks — everything else it does is layout.
+# Started by the dispatcher's wall-start verb, RMODS names the version's runners
+# folder (item 183).
 PLATFORM_SH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "runners", os.environ.get("PLATFORM", "ios"), "platform.sh",
+    os.environ.get("RMODS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "runners"),
+    os.environ.get("PLATFORM", "ios"), "platform.sh",
 )
 BOUNDARY = b"--NextFrame"
 SCAN_SECONDS = 5

@@ -16,7 +16,7 @@ import re
 import sys
 
 # Calls that consume stdin on their way to the Mac.
-SSH = re.compile(r"(?<![\w-])(_ssh|scp|ssh)(?![\w-])")
+SSH = re.compile(r"(?<![\w-])(_ssh|_mac|_mac_at|scp|ssh)(?![\w-])")
 # The dangerous shapes: a loop fed by a pipe, or one redirected from a process
 # substitution. `for x in $(...)` is safe — the substitution is fully expanded
 # before the loop starts — so it is not matched.

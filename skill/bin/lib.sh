@@ -180,7 +180,7 @@ export PATH=$PATH:$HOME/.maestro/bin'"$_MAESTRO_PATH"'
 # again as soon as that boot settled. The process count barely moved with it —
 # ~170 of about 1,640 — so load here is a boot storm, not a crowded machine.
 _mac_load() {
-  _ssh "sysctl -n vm.loadavg" 2>/dev/null | tr -d '{}' | awk '{print $1}'
+  _mac load </dev/null 2>/dev/null | tr -d '{}' | awk '{print $1}'
 }
 
 HOST_CACHE="$LDIR/mac-host"
@@ -382,6 +382,48 @@ _ssh() {
   return "$rc"
 }
 
+# --- the dispatcher's client (BACKLOG item 183) -------------------------------
+#
+#   _mac <verb> [<arg>...]
+#
+# Runs one of remote/verbs.sh's verbs on the machine with the device. Across ssh
+# it sends `md1 <version> <context> <verb> <args>`, every value base64-encoded,
+# to remote/dispatch.sh: under the session key ($MD_SESSION_KEY) that is the
+# only thing the key can run, and under the user's own key the same text runs
+# the same file. Locally, and through the bridge, it runs verbs.sh here.
+#
+# The version is this checkout's (`dev`) or the installed release's. A release
+# not yet on the Mac is installed there by the dispatcher, from GitHub, the
+# first time; `dev` code goes there only by install.sh --dev, with the user's
+# key, and a session is told so.
+# shellcheck disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/macclient.sh"
+_mac() {
+  local a c rc
+  case "${TRANSPORT:-ssh}" in
+    local)
+      timeout "$TMO" env MD_VIA=local RDIR="$RDIR" RHELP="$RHELP" RMODS="$RMODS" REPO="${REPO:-}" \
+        RJAVA="${RJAVA:-}" RMAESTRO="${RMAESTRO:-}" bash "$_MD_SKILL/remote/verbs.sh" "$@"
+      return $? ;;
+    bridge)
+      c="MD_VIA=local RDIR=$(_sq "$RDIR") RHELP=$(_sq "$RHELP") RMODS=$(_sq "$RMODS") REPO=$(_sq "${REPO:-}") RJAVA=$(_sq "${RJAVA:-}") RMAESTRO=$(_sq "${RMAESTRO:-}") bash $(_sq "$_MD_SKILL/remote/verbs.sh")"
+      for a in "$@"; do c="$c $(_sq "$a")"; done
+      _bridge_send "$c"
+      return $? ;;
+  esac
+  _pick_host || return 1
+  _mac_at "$MAC_HOST" "$@"; rc=$?
+  # As _ssh: 255 and 124 mean the request never ran, so another alias may.
+  if { [ "$rc" = 255 ] || [ "$rc" = 124 ]; } \
+     && [ -n "${_HOST_PICKED:-}" ] && [ "$(_host_candidates | grep -c .)" -gt 1 ]; then
+    rm -f "$HOST_CACHE"; unset _HOST_PICKED
+    echo "maestro-drive: $MAC_HOST stopped answering — re-picking" >&2
+    _pick_host || return 1
+    _mac_at "$MAC_HOST" "$@"; rc=$?
+  fi
+  return "$rc"
+}
+
 # Where the device is, for a message to name (item 94, 3.5).
 #
 # Thirteen messages across nine files said "on $MAC_HOST". In local transport
@@ -483,6 +525,14 @@ _pull() {
   scp "${SSH_OPTS[@]}" "$MAC_HOST:$src" "$dst" >/dev/null || return 1
 }
 
+# _mac_fetch <name> <local file>: a file the verbs left in the scratch folder,
+# by base name. Locally a copy; across ssh the get verb's base64 (item 183).
+_mac_fetch() {
+  if _fs_shared; then _pull "$RDIR/$1" "$2"; return $?; fi
+  _mac get "$1" </dev/null | base64 -d > "$2.tmp" && [ -s "$2.tmp" ] && mv -f "$2.tmp" "$2" ||
+    { rm -f "$2.tmp"; return 1; }
+}
+
 # Who is driving, for a wall label. The session colour first, because it is what
 # the terminal is already showing and is the only one of these a person reads at
 # a glance; seven characters of the session id break a tie between two sessions
@@ -545,15 +595,7 @@ _label_session_live() {  # _label_session_live <by>: 0 when its session runs her
 # first: its -f is the file system's status, which succeeds with several lines
 # and no %m, while BSD stat refuses -c and falls through.
 _label_rows() {  # _label_rows [<udid>]
-  local list='*'
-  [ -n "${1:-}" ] && list="'$1'"
-  _ssh "cd '$RDIR/labels' 2>/dev/null || exit 0; T=\$(date +%Y-%m-%d); N=\$(date +%s)
-for L in $list; do [ -s \"\$L\" ] || continue
-M=\$(stat -c %Y \"\$L\" 2>/dev/null || stat -f %m \"\$L\" 2>/dev/null || echo \$N)
-printf '%s|%s|%s|%s|%s|%s\n' \"\$L\" \"\$(date -r \"\$L\" +%Y-%m-%d 2>/dev/null)\" \"\$T\" \\
-  \"\$(sed -n 's/^by=//p' \"\$L\" | head -1)\" \"\$(sed -n 's/^name=//p' \"\$L\" | head -1)\" \\
-  \"\$(( N - M ))\"
-done" 2>/dev/null
+  _mac label-rows ${1:+"$1"} </dev/null 2>/dev/null
 }
 
 # Whether a peer's label from today is live, by the three rules above. Returns
@@ -569,21 +611,19 @@ done" 2>/dev/null
 # on the simulator module, cleared cyan's label on the iPhone 11 and left its
 # forwarder up. Each line carries the module that saw it, in _LABEL_MOD, which
 # is the one asked how long the driver has been idle and the one that stops it.
-_label_scan() {  # _label_scan <platform.sh>: fills _LABEL_SCAN once, "udid port module" per driver
-  [ -n "${_LABEL_SCAN+x}" ] || _LABEL_SCAN=$(_ssh "for M in '$1' '$RMODS/ios-device/platform.sh'; do
-  [ -r \"\$M\" ] || continue; sh \"\$M\" driver-scan 2>/dev/null | awk -v m=\"\$M\" 'NF>=2{print \$1, \$2, m}'
-done" </dev/null 2>/dev/null)
+_label_scan() {  # _label_scan <module>: fills _LABEL_SCAN once, "udid port module" per driver
+  [ -n "${_LABEL_SCAN+x}" ] || _LABEL_SCAN=$(_mac driver-scan-all "$1" </dev/null 2>/dev/null)
 }
 
-_label_live() {  # _label_live <udid> <by> <age> [<platform.sh>]
-  local udid=$1 by=$2 age=$3 psh=${4:-$PLATFORM_SH} row
+_label_live() {  # _label_live <udid> <by> <age> [<module>]
+  local udid=$1 by=$2 age=$3 psh=${4:-${PLATFORM:-ios}} row
   _LABEL_WHY= _LABEL_DRV= _LABEL_IDLE= _LABEL_MOD=$psh
   if _label_session_live "$by"; then _LABEL_WHY="its session is running on this machine"; return 0; fi
   _label_scan "$psh"
   row=$(printf '%s\n' "$_LABEL_SCAN" | awk -v d="$udid" '$1==d{print $2, $NF; exit}')
   _LABEL_DRV=${row%% *}; [ -n "$row" ] && _LABEL_MOD=${row#* }
   if [ -n "$_LABEL_DRV" ]; then
-    _LABEL_IDLE=$(_ssh "RDIR='$RDIR' sh '$_LABEL_MOD' driver-idle '$udid' '$_LABEL_DRV'" 2>/dev/null) || _LABEL_IDLE=
+    _LABEL_IDLE=$(_mac platform "$_LABEL_MOD" driver-idle "$udid" "$_LABEL_DRV" </dev/null 2>/dev/null) || _LABEL_IDLE=
     case "$_LABEL_IDLE" in ""|*[!0-9]*) _LABEL_IDLE= ;; esac
     if [ -z "$_LABEL_IDLE" ] || [ "$_LABEL_IDLE" -lt "$LABEL_STALE_AFTER" ]; then
       _LABEL_WHY="the device has a driver in use, on port $_LABEL_DRV"; return 0
@@ -652,18 +692,18 @@ _label_wait() {  # _label_wait <udid> <seconds>
 # The label is removed only if it still names the same session, so a session
 # relabelling the device between the read and the removal keeps its label.
 # Says what it cleared on stderr. Never fails its caller.
-_labels_reclaim() {  # _labels_reclaim [<platform.sh>]
-  local psh=${1:-$PLATFORM_SH} mine rows u day today by name age msg
+_labels_reclaim() {  # _labels_reclaim [<module>]
+  local psh=${1:-${PLATFORM:-ios}} mine rows u day today by name age msg
   mine=$(_label_by)
   rows=$(_label_rows) || rows=
   unset _LABEL_SCAN
   while IFS='|' read -r u day today by name age; do
     [ -n "$u" ] && [ -n "$by" ] && [ "$by" != "$mine" ] || continue
     _label_live "$u" "$by" "$age" "$psh" </dev/null && continue
-    _ssh "L='$RDIR/labels/$u'; grep -qxF 'by=$by' \"\$L\" && rm -f \"\$L\"" </dev/null >/dev/null 2>&1 || continue
+    _mac label-drop-if "$u" "$by" </dev/null >/dev/null 2>&1 || continue
     msg="reclaimed $u: its label from $by${name:+ (named $name)}, $(( ${age:-0} / 60 )) min old, has no session running here and no driver in use"
     if [ -n "$_LABEL_DRV" ] && [ -n "$_LABEL_IDLE" ]; then
-      _ssh "RDIR='$RDIR' sh '$_LABEL_MOD' driver-down '$u'" </dev/null >/dev/null 2>&1
+      _mac platform "$_LABEL_MOD" driver-down "$u" </dev/null >/dev/null 2>&1
       msg="$msg; stopped its driver on port $_LABEL_DRV, idle $(( _LABEL_IDLE / 60 )) min"
     fi
     echo "$msg." >&2
@@ -678,10 +718,10 @@ _labels_reclaim() {  # _labels_reclaim [<platform.sh>]
   while read -r u port mod; do
     [ -n "$u" ] && [ -n "$port" ] || continue
     printf '%s\n' "$rows" | grep -q "^$u|" && continue
-    idle=$(_ssh "RDIR='$RDIR' sh '$mod' driver-idle '$u' '$port'" </dev/null 2>/dev/null) || continue
+    idle=$(_mac platform "$mod" driver-idle "$u" "$port" </dev/null 2>/dev/null) || continue
     case "$idle" in ""|*[!0-9]*) continue ;; esac
     [ "$idle" -ge "$LABEL_STALE_AFTER" ] || continue
-    _ssh "RDIR='$RDIR' sh '$mod' driver-down '$u'" </dev/null >/dev/null 2>&1
+    _mac platform "$mod" driver-down "$u" </dev/null >/dev/null 2>&1
     echo "reclaimed: stopped the driver on $u, port $port, which no label claims and nothing has used for $(( idle / 60 )) min." >&2
   done <<< "$scan"
   return 0
@@ -697,25 +737,11 @@ _labels_reclaim() {  # _labels_reclaim [<platform.sh>]
 _claims_file() { echo "$RDIR/claims/$(_label_by | tr -c 'A-Za-z0-9._-' '_')"; }
 
 _claim_forwarder() {  # _claim_forwarder <udid>
-  _ssh "mkdir -p '$RDIR/claims'; grep -qx '$1' '$(_claims_file)' 2>/dev/null || echo '$1' >> '$(_claims_file)'" \
-    </dev/null >/dev/null 2>&1 || true
+  _mac claim-add "$(_label_by)" "$1" </dev/null >/dev/null 2>&1 || true
 }
 
 _claims_release() {
-  local mine; mine=$(_label_by)
-  _ssh "cd '$RDIR/labels' 2>/dev/null && for L in *; do
-  [ -f \"\$L\" ] && grep -qxF 'by=$mine' \"\$L\" && rm -f \"\$L\" && echo \"released \$L: label cleared\"
-done
-C='$(_claims_file)'; [ -f \"\$C\" ] || exit 0
-for U in \$(cat \"\$C\"); do
-  L='$RDIR/labels/'\$U
-  if [ -s \"\$L\" ] && ! grep -qxF 'by=$mine' \"\$L\"; then
-    echo \"released \$U: forwarder left up, the device is another session's now\"; continue
-  fi
-  sh '$RMODS/ios-device/platform.sh' driver-down \"\$U\" >/dev/null 2>&1
-  echo \"released \$U: forwarder stopped\"
-done
-rm -f \"\$C\"" </dev/null 2>/dev/null
+  _mac claims-release "$(_label_by)" </dev/null 2>/dev/null
   return 0
 }
 
@@ -751,40 +777,22 @@ _label_default() {  # _label_default <udid> [<live-map>]
   group=$(basename "$PROJECT_DIR")
   [ -n "$name" ] || name=$group
   mine=$(_label_by)
-  # `-s` fills a blank; the second clause reclaims a dead session's label. Both
-  # are evaluated on the Mac in one round trip, so this costs nothing extra.
-  #
-  # The live-driver test below is the exception: its $( ) sits in a
-  # double-quoted string, so THIS shell expands it before anything is sent, and
-  # the awk runs here against the $map read here. Its \$ escapes were written as
-  # though it ran on the Mac, so awk received a literal backslash, died with
-  # "backslash not last character on line", and the substitution came back
-  # empty — making the test always false. A live driver therefore stopped
-  # protecting a peer's label, leaving the age check as the only one of the
-  # three guards still working. Found by the first live rig up after Stage 3,
-  # and invisible to the tests because a recent label is kept by the age check
-  # whether or not this one fires.
-  printf 'name=%s\ngroup=%s\nby=%s\n' "$name" "$group" "$mine" |
-    _ssh "mkdir -p '$RDIR/labels'
-L='$RDIR/labels/$udid'
-if [ ! -s \"\$L\" ]; then cat > \"\$L\"; exit 0; fi
-if grep -qF 'by=$mine' \"\$L\" 2>/dev/null; then cat >/dev/null; exit 0; fi
-if [ -n '$(printf '%s\n' "$map" | awk -v d="$udid" '$1==d{print $2; exit}')' ]; then cat >/dev/null; exit 0; fi
-AGE=\$(( \$(date +%s) - \$(stat -f %m \"\$L\" 2>/dev/null || stat -c %Y \"\$L\" 2>/dev/null || date +%s) ))
-if [ \"\$AGE\" -gt $LABEL_STALE_AFTER ]; then cat > \"\$L\"; else cat >/dev/null; fi" \
-    >/dev/null 2>&1 || true
+  # Fills a blank, keeps this session's and one whose device has a live driver
+  # in <live-map>, and reclaims one older than LABEL_STALE_AFTER: the
+  # label-default verb, in one round trip.
+  local live=0
+  [ -n "$(printf '%s\n' "$map" | awk -v d="$udid" '$1==d{print $2; exit}')" ] && live=1
+  _mac label-default "$udid" "$name" "$group" "$mine" "$live" "$LABEL_STALE_AFTER" \
+    </dev/null >/dev/null 2>&1 || true
 }
 
-# The Mac's helpers live under $RDIR, in /tmp, and macOS empties /tmp when it
-# boots: on 12 Nov 2026 a reboot at 17:04 took every pushed helper, and the next
-# framework.sh call failed with "not found" (item 144). One round trip to ask
-# whether they are there; bin/install.sh pushes them back when they are not.
+# Whether this version's code is on the Mac (items 144, 183). It lives in
+# ~/.maestro-drive/code/<version>, which a reboot does not empty, and _mac
+# installs a missing release there itself; a missing `dev` is named. One round
+# trip.
 _helpers_ensure() {
-  _ports_here && return 0
-  _ssh "[ -r '$RHELP/hier.py' ] && [ -r '$RMODS/${RUNNER:-flutter}/framework.sh' ]" >/dev/null 2>&1 && return 0
-  echo "note: the Mac's helpers are gone from $RDIR (a reboot empties /tmp) — pushing them again" >&2
-  bash "${HELPERS_INSTALL:-$(dirname "${BASH_SOURCE[0]}")/install.sh}" >/dev/null 2>&1 ||
-    { echo "  bin/install.sh failed; run it by hand" >&2; return 1; }
+  _fs_shared && return 0
+  _mac ping </dev/null >/dev/null
 }
 
 # The Mac's current LAN address. It moves between networks — its name resolves
@@ -811,7 +819,7 @@ _macip() {
     return 1
   fi
   if [ -z "${MACIP:-}" ]; then
-    MACIP=$(_ssh 'ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null' | tr -d '[:space:]')
+    MACIP=$(_mac mac-ip </dev/null | tr -d '[:space:]')
   fi
   [ -n "$MACIP" ] || { echo "could not determine the Mac's LAN address" >&2; return 1; }
   printf '%s' "$MACIP"
@@ -839,7 +847,7 @@ _dev() {
     # Say so when the choice was arbitrary. The driver is per-device, so driving
     # the wrong one looks like the app misbehaving.
     local booted n
-    booted=$(_ssh "sh '$PLATFORM_SH' devices --booted")
+    booted=$(_mac platform "${PLATFORM:-ios}" devices --booted </dev/null)
     DEV=$(printf '%s\n' "$booted" | head -1 | cut -f1)
     n=$(printf '%s\n' "$booted" | grep -c .)
     if [ "$n" -gt 1 ]; then
@@ -903,7 +911,7 @@ _driver_scan() {
   # UDID and lsof gives the port it bound, whereas an Android driver is an
   # instrumented APK and the mapping is adb's. Same three columns either way —
   # "<device> <port> <pid>", one per line.
-  _ssh "sh '$PLATFORM_SH' driver-scan" > "$DRIVER_MAP.tmp" 2>/dev/null
+  _mac platform "${PLATFORM:-ios}" driver-scan </dev/null > "$DRIVER_MAP.tmp" 2>/dev/null
   mv -f "$DRIVER_MAP.tmp" "$DRIVER_MAP" 2>/dev/null
   cat "$DRIVER_MAP" 2>/dev/null
 }
@@ -935,21 +943,17 @@ _driver_map() {  # cached; pass --fresh to re-read from the Mac
 # that is correct, because a reboot takes every driver with it (item 79).
 PORTS_MAP="$RDIR/ports.map"
 
-_ports_read() {  # the whole "<udid> <port>" map, one SSH call
-  _ssh "cat '$PORTS_MAP' 2>/dev/null" 2>/dev/null
+_ports_read() {  # the whole "<udid> <port>" map, one round trip
+  _mac ports-read </dev/null 2>/dev/null
 }
 
 _ports_remember() {  # _ports_remember <udid> <port>
-  _ssh "mkdir -p '$RDIR'
-grep -v '^$1 ' '$PORTS_MAP' 2>/dev/null > '$PORTS_MAP.tmp'
-echo '$1 $2' >> '$PORTS_MAP.tmp'
-mv -f '$PORTS_MAP.tmp' '$PORTS_MAP'" >/dev/null 2>&1 || true
+  _mac ports-set "$1" "$2" </dev/null >/dev/null 2>&1 || true
 }
 
 _ports_forget() {  # _ports_forget [udid] -- no udid clears the lot
-  if [ -z "${1:-}" ]; then _ssh "rm -f '$PORTS_MAP'" >/dev/null 2>&1 || true; return 0; fi
-  _ssh "grep -v '^$1 ' '$PORTS_MAP' 2>/dev/null > '$PORTS_MAP.tmp'
-mv -f '$PORTS_MAP.tmp' '$PORTS_MAP'" >/dev/null 2>&1 || true
+  if [ -z "${1:-}" ]; then _mac ports-clear </dev/null >/dev/null 2>&1 || true; return 0; fi
+  _mac ports-drop "$1" </dev/null >/dev/null 2>&1 || true
 }
 
 # The relay port is derived from the driver port rather than tracked, so the

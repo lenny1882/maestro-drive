@@ -29,29 +29,14 @@ else
   _pick_host || exit 1
   echo "== SSH round trip, no work =="
   for i in 1 2 3; do
-    s=$(date +%s.%N); ssh "${SSH_OPTS[@]}" "$MAC_HOST" true; e=$(date +%s.%N)
+    s=$(date +%s.%N); _mac ping </dev/null >/dev/null; e=$(date +%s.%N)
     printf '  %.2fs\n' "$(echo "$e - $s" | bc)"
   done
   _WHERE="on the Mac"
 fi
 
 echo "== $_WHERE =="
-_ssh "
-E=\$(mktemp)
-echo '-- JVM only (maestro --version) x2 --'
-for i in 1 2; do /usr/bin/time -p maestro --version >/dev/null 2>>\$E; grep real \$E | tail -1; : > \$E; done
-echo '-- hierarchy x4: run 1 cold, 2-4 warm --'
-for i in 1 2 3 4; do
-  if /usr/bin/time -p maestro --device $d hierarchy >/dev/null 2>>\$E; then
-    printf '  run %s: ' \$i; grep real \$E | tail -1
-  else
-    printf '  run %s: FAILED: ' \$i; grep -vE '^(real|user|sys) |^Command exited' \$E | grep . | tail -1 | cut -c1-120
-    failed=1
-  fi
-  : > \$E
-done
-rm -f \$E
-exit \${failed:-0}"
+_mac bench "$d" </dev/null
 rc=$?
 if [ "$rc" != 0 ]; then
   echo "== maestro hierarchy failed, so those runs are not timings ==" >&2

@@ -29,9 +29,9 @@ relevant excerpts, so an undocumented corner can be queried rather than guessed
 at. Run it on the Mac, which has internet:
 
 ```sh
-./bin/mac.sh 'curl -sG "https://docs.maestro.dev/reference/commands-available/addmedia.md" \
-  --data-urlencode "ask=can addMedia provide frames to the camera, not just the gallery?" \
-  --data-urlencode "goal=test a barcode scanner on an iOS simulator"'
+./bin/mac.sh docs-ask reference/commands-available/addmedia.md \
+  "can addMedia provide frames to the camera, not just the gallery?" \
+  "test a barcode scanner on an iOS simulator"
 ```
 
 **The documentation is behind the binary.** `maestro test --help` on 2.8.0 lists
@@ -162,7 +162,8 @@ present:
 are already on disk.** Read them instead of re-running the flow to reproduce it:
 
 ```sh
-./bin/mac.sh 'd=$(ls -td ~/.maestro/tests/*/ | head -1); find "$d" -name "*.json" | head'
+./bin/mac.sh test-artefacts                       # the last run's folder and files
+./bin/mac.sh test-artefact commands.json | base64 -d
 ```
 
 `commands.json` also gives per-step durations, including Maestro's own implicit

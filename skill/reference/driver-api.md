@@ -245,16 +245,15 @@ detection method is deprecated, but the port is still there.
 ### The jars are the real reference
 
 `~/.maestro/lib/` holds nine Maestro jars, and they answer questions the
-documentation does not. Extract them once on the Mac and read them there:
+documentation does not. The `jar` verb reads them on the Mac:
 
 ```sh
-./bin/mac.sh 'cd /tmp && rm -rf jx && mkdir jx && cd jx
-for j in ~/.maestro/lib/maestro-*.jar; do unzip -o -q "$j" -d .; done'
+./bin/mac.sh jar list                      # every entry, by jar
+./bin/mac.sh jar cat <entry>               # one file, such as a Swift source
+./bin/mac.sh jar javap <class>             # javap -p -c -constants
 ```
 
-`javap -p -c -constants <class>` is enough; there is no decompiler on the Mac
-and none is needed. Note that Xcode's `strings` chokes on `.class` files —
-use `javap`, or `LC_ALL=C tr -c "\40-\176" "\n"`.
+`javap` is enough; there is no decompiler on the Mac and none is needed.
 
 **`maestro-ios-driver.jar` ships the driver's Swift source**, not just the
 built runner: `driver/ios/maestro-driver-iosUITests/Routes/`. That is the

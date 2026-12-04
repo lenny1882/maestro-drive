@@ -544,19 +544,13 @@ does not land — and confirms the bundle is actually on the simulator afterward
 — so a detached run that built but installed nothing fails loudly rather than
 looking done.
 
-If they say yes, start it detached, because nothing on this side survives the
-call. Flutter is often not on `PATH` at all: check the repo for `.fvm/flutter`
-or `.fvmrc` and use the pinned SDK, since that is the version the project
-expects.
+If they say yes, the flutter-hot-reload-mac skill starts it: running from
+source is its job, not this toolkit's, and the Mac runs no `flutter` command a
+session sends (item 183). Once it is up:
 
 ```sh
-bin/mac.sh 'nohup ./.fvm/flutter/bin/flutter run -d <udid> \
-              > /tmp/flutter-run.log 2>&1 & sleep 2; tail -3 /tmp/flutter-run.log'
-bin/publish.sh          # once it is up — the VM service port is new every time
+bin/publish.sh          # the VM service port is new every time
 ```
-
-Detached means no hot-reload keys; stopping it is `pkill -f flutter_tools` on
-the Mac.
 
 **Re-run `bin/publish.sh` after any restart, including a hot restart.** It
 publishes the relay, finds the live isolate and turns dart:io HTTP profiling
@@ -919,6 +913,6 @@ fix it yourself.
 | `bin/publish.sh` | republish the app's debug endpoint after a restart |
 | `bin/runner.sh` | which framework and platform modules are in use — `which`, `detect` |
 | `bin/net.sh` | what the app requested and what came back |
-| `bin/mac.sh` | run anything on the Mac with Java and Maestro on PATH |
+| `bin/mac.sh` | run one of the Mac's verbs (`mac.sh` alone lists them); the Mac runs nothing else a session sends (item 183) |
 | `bin/flow.sh`, `bin/hier.sh`, `bin/shot.sh` | Maestro CLI paths, for a real flow or a Maestro artifact; in a session `flow.sh` runs only an exported flow (item 192) |
 | `bin/bench.sh` | re-derive the timing numbers after a Maestro upgrade |

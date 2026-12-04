@@ -70,7 +70,7 @@ of §3 is the record from 2.8.0. Recheck on each Maestro upgrade whether
 
 ## 1. Nothing signs from an SSH session
 
-`bin/mac.sh` runs over SSH, and macOS puts an SSH session in the **Background**
+Every Mac verb runs over SSH, and macOS puts an SSH session in the **Background**
 security session:
 
 ```
