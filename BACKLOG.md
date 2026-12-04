@@ -924,6 +924,33 @@ on `/tmp/maestro-mac/ports.map`.
 - `install.sh` prints the `authorized_keys` line for the user to add on the Mac; it does not add it.
 - Tests: the dispatcher refuses each raw command class above and accepts each toolkit verb.
 
+**Design, decided 4 Dec 2026.**
+- **Two keys.** Sessions reach the Mac with a key of their own, whose `authorized_keys` line on the Mac is
+  `command="<dispatcher>",restrict`. The user's key `~/.ssh/mac_rc` stays as it is, and the sandbox
+  denies sessions reading it; the user's `!` commands run outside the sandbox and keep it.
+- **Named verbs.** Each of the 99 places the toolkit sends shell to the Mac becomes a verb in the
+  dispatcher, holding the shell that place sends today, with each argument checked by shape (a udid,
+  a port, a bundle id, a file name). The client sends the verb and its arguments base64-encoded, so no
+  argument is ever parsed as shell on the Mac. Anything else is refused by the Mac. `mac.sh` loses its
+  run-anything mode.
+- **Code reaches the Mac only from a published release, in real use.** A verb `install-release
+  <version>` downloads `releases/download/v<version>/maestro-drive.tar.gz` from GitHub and unpacks it
+  into a code folder for that version. Each call names the client's version, and the dispatcher runs
+  that version's code; a version not yet on the Mac is installed by the client through the verb, with
+  no step from the user. The session key cannot write any code folder, so no copy of a changed script
+  can be run. The twelve places that copy code to the Mac today (install.sh, wall.sh start,
+  device.sh, drivers.sh, build.sh, driver.sh, viewer.sh) stop copying it.
+- **Testing from this repo, and only testing, uses the user's key.** `install.sh --dev`, run by the
+  user with `!`, copies this checkout's Mac-side code into a `dev` code folder with `mac_rc`; calls from
+  a checkout whose version is `dev` run it. Nothing in real use asks the user to run a command: a
+  session in any project works with releases alone.
+- **Data, not code.** One verb puts a file into the scratch folder by base name only: flows, images,
+  `mac.sh --send`. No verb runs a file from the scratch folder as a script.
+- **One-time setup by the user:** `install.sh --setup` with `!` (makes the session key, adds its line
+  to `authorized_keys` and installs the dispatcher), and the sandbox read-deny on `~/.ssh/mac_rc`.
+- **Local and bridge transports** call the same dispatcher on this machine, so the suite runs every
+  verb under `TRANSPORT=local`.
+
 ## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
 
 **Part of the enforcement work (index, step 2).**
