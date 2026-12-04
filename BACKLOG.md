@@ -37,21 +37,28 @@ in). In order of work:
    apps whose frames need correcting (Flutter below 3.49). **188** (done) gave it the framework verb. **191** (draft
    journeys, done) lets a session explore a screen no journey covers without each failure locking it;
    **194** (done) replaced the confirmation command with the user naming the build in chat; then
-   **193** runs every existing journey once to fill its record.
+   **193** runs every existing journey once to fill its record: waits on the user naming the build
+   to test (4 Dec 2026: the simulator has `oneiota.e.hugoboss.runner.dev` 3.0.10-dev (44); the conf
+   names `.runner.uat`, which is not installed).
    **192** (done) put `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
-   **178** (done), **179** (done), **166** (done), **143**, **163** (done), **165** (done).
+   **178** (done), **179** (done), **166** (done), **143** (not reproduced in 15 starts; open until
+   seen again), **163** (done), **165** (done).
 4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done; its tool list
    moved into the runner modules by **189**, done), **182** (build gate, done; Android fixed by **190**,
    done), **187** (build.sh and commit check, done).
-5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts), then **197**
+5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts; next to work on),
+   then **197**
    (done: claims end with their session, so a device is never held by one that has ended).
-6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
+6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding. Built and checked
+   live on 4 Dec 2026; its last check, a journey through the session key, runs with 193's.
 7. **184** (hook fixes, done) and **186** (`SKILL.md`, done).
 
 Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried against the
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
 skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass on 2.12.1.
+
+No release until 112, 193 and 183 are done.
 
 Next item number: 198.
 
