@@ -14,8 +14,8 @@
 #   bin/device.sh up 00008020-0011...          # once
 #   DEV=00008020-0011... bin/driver.sh nodes   # then drive it as usual
 #
-# The device driver must have been built and signed first: driver/build.sh and
-# driver/sign.sh, or the prebuilt re-signed by hand (physical-device.md §3). After
+# The device driver must have been built and signed first: `device.sh
+# driver-build`, or the prebuilt re-signed by hand (physical-device.md §3). After
 # a Maestro upgrade, do that again for the new version. Everything physical-device
 # is in physical-device.md; this is BACKLOG.md item 45's device path, and the
 # ensure-driver recovery is item 46.

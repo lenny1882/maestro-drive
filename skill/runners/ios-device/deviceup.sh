@@ -162,7 +162,7 @@ _why() {  # _why <log>
     echo "again (item 99 Part 2)." >&2
   elif grep -q "ScreenSizeHelper" "$1" 2>/dev/null; then
     echo "the FACE-UP crash (item 50): the prebuilt driver dies on a touch while the" >&2
-    echo "phone lies flat. Stand it up, or build the driver from source (driver/build.sh)." >&2
+    echo "phone lies flat. Stand it up, or build the driver from source: bin/device.sh driver-build $UDID" >&2
   elif grep -q "Timed out while enabling automation mode" "$1" 2>/dev/null; then
     echo "the phone did not let XCUITest start. Look at its screen: it may be waiting for" >&2
     echo "input, and then this fails every time until that is answered. Measured twice," >&2

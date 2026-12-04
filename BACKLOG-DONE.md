@@ -4023,6 +4023,31 @@ item 176 added `device-check`, `run-diagnose`, `logs`, `vm-url` and `build --dev
 What is left is `flutter-hot-reload-mac` 2.0's own work, tracked in claude-skills'
 `packages/flutter-hot-reload-mac/V2-PLAN.md` and that package's BACKLOG.md.
 
+## 166. `scrollto` reported not found while the matching chips were on screen — **DONE, 4 Dec 2026**
+
+**Part of the enforcement work (index, step 3).**
+
+**What.** Reported from the same run as item 164. `driver.sh scrollto "^[0-9]+ / [0-9]+$"` reported `not found
+after 20 swipes down`, and afterwards the size chips matching that pattern were on screen. The phone was upright
+and in portrait.
+
+**Why.** A false not-found ends a journey at a step that should pass.
+
+**To do.** Reproduce it on that screen, and dump what `scrollto` matched against each pass: whether the chips'
+text reaches the tree in that form (spaces, a non-breaking space, separate nodes for each number), whether the
+pattern is anchored against a longer label, and whether the swipes went past the chips.
+
+**4 Dec 2026: cause found and fixed.** `_scrollto` asked `_resolve` for a single tap point to learn whether the
+pattern was on screen, and `resolve.py --point` refuses a pattern several nodes match ("narrow the pattern or pass
+--index"). The product page for barcode 4063547179628 shows four size chips matching `^[0-9]+ / [0-9]+$` (30 / 32,
+32 / 30, 32 / 32, 32 / 34), so every check failed and `scrollto` swiped past them to its limit, with the chips on
+screen at the end, as reported. It now asks for index 0, so any visible match is found. Two tests on a hierarchy
+of that page (`test/fixtures/pdp-size-chips.json`): four chips found with no swipe, which failed before; nothing
+matching still swipes to the limit. Seen on the phone the same day: hz's iPhone 11, `3.0.10-uat (44)`, store 1927, signed in by drafts copied from the
+hugoboss journeys, product page for 4063547179628. The skill before the fix (`61b5cec`) ran `scrollto
+"^[0-9]+ / [0-9]+$" down 6`, swiped six times and reported not found with "30 / 32", "31 / 32", "32 / 30" and
+"32 / 32" on screen at y=710; the fixed skill passed the same line on the same screen with no swipe.
+
 ## 178. A full-screen wrapper beside a 1/3-scale marker makes `resolve.py` refuse the marker — **DONE**
 
 **What.** A Flutter store/PIN login screen, iPhone 16 (393x852), with a store picked from a dropdown. The tree
