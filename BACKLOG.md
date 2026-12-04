@@ -922,8 +922,13 @@ on `/tmp/maestro-mac/ports.map`.
 - **The read-deny is in force:** `sandbox.filesystem.denyRead` and `Read(~/.ssh/mac_rc)` in
   `~/.claude/settings.json` put the key in the sandbox's read-deny list in the running session, with no
   restart, and the session key still reached the Mac (`ping`, `drivers.sh list`).
-- **Still to run:** a journey. The simulator has the dev build and the conf names uat, so the build
-  gate blocks until the user names a build.
+- **Ran, 4 Dec 2026:** `00a-dismiss-notifications`, `26-nav-hidden-check`, `25-store-pin-errors` and
+  `00-login-keypad` passed on 3.0.10-uat (44) through the session key alone (item 193).
+- **The read-deny is lifted until the release is installed (4 Dec 2026).** The installed skill is an older
+  release that signs in with `mac_rc`, so with the deny in force no session on the installed skill reached
+  the Mac; only this checkout's scripts did. `Read(~/.ssh/mac_rc)` and `sandbox.filesystem.denyRead`
+  come out of `~/.claude/settings.json` now, and go back in when a release carrying the session key is
+  installed. Putting them back is part of this item's finish.
 
 ## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
 
