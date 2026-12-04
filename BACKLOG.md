@@ -922,8 +922,8 @@ on `/tmp/maestro-mac/ports.map`.
 - **The read-deny is in force:** `sandbox.filesystem.denyRead` and `Read(~/.ssh/mac_rc)` in
   `~/.claude/settings.json` put the key in the sandbox's read-deny list in the running session, with no
   restart, and the session key still reached the Mac (`ping`, `drivers.sh list`).
-- **Ran, 4 Dec 2026:** `00a-dismiss-notifications`, `26-nav-hidden-check`, `25-store-pin-errors` and
-  `00-login-keypad` passed on 3.0.10-uat (44) through the session key alone (item 193).
+- **Ran, 4 Dec 2026:** item 193's sweep passed 12 of 12 on 3.0.10-uat (44) through the session key
+  alone, and `promote.sh` ran four drafts the same way. 183's last check is done.
 - **The read-deny is lifted until the release is installed (4 Dec 2026).** The installed skill is an older
   release that signs in with `mac_rc`, so with the deny in force no session on the installed skill reached
   the Mac; only this checkout's scripts did. `Read(~/.ssh/mac_rc)` and `sandbox.filesystem.denyRead`
@@ -982,3 +982,29 @@ with `--said 'test 3.0.10-uat'`. `journey.sh sweep` then started from the hugobo
 (branch `maestro/journey-sweep-3.0.10`, its `maestro/journeys/sweep.chains`), with `APP_ID=…runner.uat`,
 `DEV` the simulator and the PIN digits from the project's conf, logging to the session's scratchpad. Its
 results are this item's, and its first journey through the session key is item 183's last check.
+
+**Results on 3.0.10-uat (44), 4 Dec 2026: the chains file passes in full, 12 of 12.** Five sweeps on the
+simulator, through the session key:
+- The first ran nothing: a fresh install opens on iOS's notifications alert, so no chain found its start
+  screen. `00a-dismiss-notifications` cleared it (run once per install; the chains don't include it).
+- The second passed `26-nav-hidden-check`, `25-store-pin-errors` and `00-login-keypad`, and failed
+  `01-device-setup` at line 75 with the user field empty.
+- The third, signed in, passed `12-nav-tab` twice and `14-basket-empty`, and failed `27-settings-check`
+  at line 17: it expected "App Version : 1.3.0" and the build shows 3.0.10.
+- The fourth failed the promoted `01-device-setup` at line 59 having typed "james": the sweep let the
+  login's `USER` override the chains file's `set USER=John Smith`. Fixed in `ecbb053` (a `set` line wins
+  over `USER`, `LOGNAME` and `USERNAME`), test first.
+- The fifth: 12 passed, 0 failed, 0 not run.
+
+Repaired as drafts in a session in the hugoboss checkout and promoted by the user with `promote.sh` on this
+build: `01-device-setup` (the user is filled first, then the keyboard's Done key, so the location row is not
+under the keyboard), `27-settings-check` (any version number), `13-logout` (3.0.10 keeps the store on
+logout within a launch; it ends on the store and an empty PIN) and `26-nav-hidden-check` (passes on both
+signed-out screens). `sweep.chains` needed no change: a relaunch after logout clears the store.
+
+**Still open.**
+- The record: each result is a marker under `$TMPDIR/maestro-drive-fitness`, and the installed skill (an
+  older release) registers no `journey-lock` hook to ingest them, so `journey.sh status` still shows
+  `never run`. They are ingested once the release with the hook is installed.
+- Coverage: the chains file runs 11 of the project's 45 journeys. The rest need chains of their own (the
+  basket chain needs an in-stock barcode, runner fulfilment an Open request, the iPad journeys an iPad).
