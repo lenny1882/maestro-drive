@@ -6793,6 +6793,7 @@ case "$1" in
   kill|launch) echo "$1" >> "$SWLOG.kl"; exit 0 ;;
   expect) case " ${NO_START:-} " in *" $2 "*) exit 1 ;; esac; exit 0 ;;
   script) echo "$2|${TAB:-}|${STORE:-}|${MD_SWEEP:-}" >> "$SWLOG"
+          echo "${USER:-}|${HOME:-}" >> "$SWLOG.user"
           [ "$2" = "${FAIL_J:-}.journey" ] && { echo "journey: FAILED at $2:1 — x" >&2; exit 1; }
           echo "ok"; exit 0 ;;
 esac
@@ -6833,6 +6834,13 @@ grep -q '^sweep: 5 passed, 0 failed, 0 not run$' <<< "$out" && [ "$rc" = 0 ] && 
   && ok "a chain whose start screen is absent is not run" || no "a chain whose start screen is absent is not run" "$(cat "$SW/log") / $out"
 : > "$SW/log"; out=$(STORE=5111 sw)
 grep -q '^a.journey||5111|1$' "$SW/log" && ok "the environment wins over a set line" || no "the environment wins over a set line" "$(cat "$SW/log")"
+# The shell sets USER (and HOME, LOGNAME ...) for every login, so they are not a
+# caller's override: hugoboss's chains set USER=John Smith, and the sweep typed
+# the login name into the user field (4 Dec 2026).
+printf 'set USER=John Smith\nset HOME=/nowhere\nchain u\n  start x\n  run a\n' > "$SW/proj/user.chains"
+: > "$SW/log.user"; out=$(USER=james sw "$SW/proj/user.chains")
+[ "$(cat "$SW/log.user")" = "John Smith|$SW/home" ] && ok "a set line wins over the login's USER, and HOME is left alone" \
+  || no "a set line wins over the login's USER, and HOME is left alone" "$(cat "$SW/log.user") / $out"
 printf 'chain x\n  bogus a\n' > "$SW/proj/bad.chains"
 : > "$SW/log"; out=$(sw "$SW/proj/bad.chains"); rc=$?
 [ "$rc" = 2 ] && [ ! -s "$SW/log" ] && grep -q 'bad.chains:2' <<< "$out" && ok "an unknown line refuses before anything runs" \

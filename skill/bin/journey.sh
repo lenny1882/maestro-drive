@@ -192,7 +192,10 @@ _sweep() {  # _sweep [file]
 
   local preset passed=0 failed=0 notrun=0 chain="" dead="" pending="" line k v j
   local -a a
-  preset=" $(compgen -e | tr '\n' ' ') "
+  # A variable already in the environment is the caller's override and wins over
+  # a `set` line, except the ones every login has: USER is the login name, not
+  # the app user a chains file means by it.
+  preset=" $(compgen -e | grep -vxE 'USER|LOGNAME|USERNAME' | tr '\n' ' ') "
   _sweep_close() {
     if [ -n "$pending" ]; then
       echo "  not run after $dead: ${pending# }"
