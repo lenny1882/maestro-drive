@@ -6841,6 +6841,24 @@ printf 'set USER=John Smith\nset HOME=/nowhere\nchain u\n  start x\n  run a\n' >
 : > "$SW/log.user"; out=$(USER=james sw "$SW/proj/user.chains")
 [ "$(cat "$SW/log.user")" = "John Smith|$SW/home" ] && ok "a set line wins over the login's USER, and HOME is left alone" \
   || no "a set line wins over the login's USER, and HOME is left alone" "$(cat "$SW/log.user") / $out"
+# A run line's values expand ${VAR} from the set lines and the environment, so a
+# chains file can name seeded ids once (REQ_ID=${REQ_A}) and a sweep after the
+# next build passes new ones in without an edit. An unset one fails that run,
+# rather than typing an empty value into the app.
+printf 'set REQ_A=1927-51752\nchain v\n  start x\n  run a TAB=${REQ_A}\n  run b TAB=s-${STORE}-$5\nchain w\n  start x\n  run c TAB=${NOPE}\n  run d\n' > "$SW/proj/vars.chains"
+: > "$SW/log"; out=$(STORE=5111 sw "$SW/proj/vars.chains"); rc=$?
+[ "$(cut -d'|' -f1,2 "$SW/log" | tr '\n' ' ')" = 'a.journey|1927-51752 b.journey|s-5111-$5 ' ] \
+  && grep -qF '${NOPE} is not set' <<< "$out" && grep -q 'not run after c.journey failed: d' <<< "$out" \
+  && grep -q '^sweep: 2 passed, 1 failed, 1 not run$' <<< "$out" && [ "$rc" = 1 ] \
+  && ok "a run line's \${VAR} expands from the set lines and the environment; an unset one fails that run" \
+  || no "a run line's \${VAR} expands from the set lines and the environment; an unset one fails that run" "rc=$rc: $(cat "$SW/log") / $out"
+# The "journeys that start here" hint after a failure reads the screen size, which
+# a journey that failed before any tap never loaded: under set -u that was
+# "SCREEN_W: unbound variable" after every such failure (4 Dec 2026).
+fn=$(sed -n '/^_journeys_starting_here()/,/^}/p' "$REPO/bin/driver.sh")
+e=$(grep -n '_ensure_screen' <<< "$fn" | head -1 | cut -d: -f1); u=$(grep -n '"\$SCREEN_W"' <<< "$fn" | head -1 | cut -d: -f1)
+[ -n "$e" ] && [ -n "$u" ] && [ "$e" -lt "$u" ] && ok "the start-here hint loads the screen size before it reads it" \
+  || no "the start-here hint loads the screen size before it reads it" "_ensure_screen at ${e:-none}, SCREEN_W at ${u:-none}"
 printf 'chain x\n  bogus a\n' > "$SW/proj/bad.chains"
 : > "$SW/log"; out=$(sw "$SW/proj/bad.chains"); rc=$?
 [ "$rc" = 2 ] && [ ! -s "$SW/log" ] && grep -q 'bad.chains:2' <<< "$out" && ok "an unknown line refuses before anything runs" \

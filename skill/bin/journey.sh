@@ -213,6 +213,25 @@ _sweep() {  # _sweep [file]
   _sweep_relaunch() {
     bash "$D" kill </dev/null >/dev/null 2>&1; bash "$D" launch </dev/null >/dev/null 2>&1
   }
+  # A run line's values expand ${VAR} from the set lines and the environment,
+  # so seeded ids are named once (REQ_ID=${REQ_A}) and a later sweep passes new
+  # ones in. Nothing else expands: no $VAR, no commands. An unset one fails the
+  # run rather than typing an empty value into the app.
+  _sweep_vals() {
+    local x k v n first=1 out=""
+    for x in "$@"; do
+      k=${x%%=*}; v=${x#*=}; n=""
+      local done_v=""
+      while [[ $v =~ ^([^$]*)\$\{([A-Za-z_][A-Za-z0-9_]*)\}(.*)$ ]]; do
+        n=${BASH_REMATCH[2]}
+        if [ -z "${!n+set}" ]; then echo "journey: sweep: \${$n} is not set, in $x" >&2; return 1; fi
+        done_v+="${BASH_REMATCH[1]}${!n}"; v=${BASH_REMATCH[3]}
+      done
+      [ $first = 1 ] || out+=$'\x1f'; first=0
+      out+="$k=$done_v$v"
+    done
+    printf '%s' "$out"
+  }
   while IFS= read -r line <&3; do
     [ -n "$line" ] || continue
     IFS=$'\x1f' read -r -a a <<< "$line"
@@ -227,7 +246,12 @@ _sweep() {  # _sweep [file]
              fi ;;
       run)   j=${a[1]%.journey}
              if [ -n "$dead" ]; then pending="$pending $j"; continue; fi
-             if env MD_SWEEP=1 "${a[@]:2}" bash "$D" script "$j.journey" </dev/null; then
+             if ! vals=$(_sweep_vals "${a[@]:2}"); then
+               echo "  FAILED  $j"; failed=$((failed + 1)); dead="$j.journey failed"; continue
+             fi
+             local -a kv=()
+             [ -n "$vals" ] && IFS=$'\x1f' read -r -a kv <<< "$vals"
+             if env MD_SWEEP=1 ${kv[@]+"${kv[@]}"} bash "$D" script "$j.journey" </dev/null; then
                echo "  ok      $j"; passed=$((passed + 1))
              else
                echo "  FAILED  $j"; failed=$((failed + 1)); dead="$j.journey failed"

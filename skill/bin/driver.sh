@@ -1045,6 +1045,7 @@ _build_gate() {
 }
 
 _journeys_starting_here() {  # _journeys_starting_here <dir> <failed-file>
+  _ensure_screen >/dev/null 2>&1 || return 0
   local h; h=$(mktemp "${TMPDIR:-/tmp}/md-here.XXXXXX") || return 0
   _hier > "$h" 2>/dev/null || { rm -f "$h"; return 0; }
   python3 - "$1" "$2" "$h" "$HERE/resolve.py" "$SCREEN_W" "$SCREEN_H" <<'PY'
