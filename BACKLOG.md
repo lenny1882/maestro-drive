@@ -5,7 +5,6 @@
 - **90.** The wall shows simulators only, and a phone is a device too — gated on finding a way to stream a physical device's screen.
 - **87.** Flutter and iOS are wired in, not plugged in.
 - **107.** The `MaterialApp.router` dropdown report has not been sent upstream — re-test against Flutter 3.49 first.
-- **112.** Nothing stops a second session launching onto a device another session has labelled.
 - **113.** The ssh transport only reaches a Mac; a remote Linux box with an Android emulator cannot be driven.
 - **114.** `lib/update-check.sh` is installed and nothing runs it.
 - **115.** `remote-STALE-pre-skill/` is still tracked.
@@ -47,7 +46,7 @@ in). In order of work:
 4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done; its tool list
    moved into the runner modules by **189**, done), **182** (build gate, done; Android fixed by **190**,
    done), **187** (build.sh and commit check, done).
-5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts; next to work on),
+5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts; done),
    then **197**
    (done: claims end with their session, so a device is never held by one that has ended).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding. Built and checked
@@ -58,7 +57,7 @@ Items 116–125 are on `item-87-react-native-android`, not yet merged. Tried aga
 upgrade branch on 5 Nov 2026: `BACKLOG.md` is the only conflict, the merged tree passes 695
 skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass on 2.12.1.
 
-No release until 112, 193 and 183 are done.
+No release until 193 and 183 are done.
 
 Next item number: 198.
 
@@ -578,71 +577,6 @@ exact text is approved. Either way, when the item closes, move
 reproduction, not part of the skill, and nothing installs or tests it.
 
 **Gated on.** Approval of the exact text before anything is posted.
-
-## 112. Nothing stops a second session launching onto a device another session has labelled — **OPEN**
-
-**Part of the enforcement work (index, step 5).**
-
-**What.** 21 Oct 2026, one iPhone 16 Pro (C61983AE): this session had labelled
-it and was driving a branch build; a peer session, on another ticket, ran `flutter run`
-onto the same UDID at 16:37 and again at 16:44, and SpringBoard logged
-"Termination requested by simulator host" each time. The driver went with it
-(`nothing listening on 22087`), the app came back as the other branch's build,
-and the first symptom on this side was the tree turning into the home screen
-mid-journey. `drivers.sh rig status` did show `BY cyan · d978fd3` against the
-device; nothing read it before the launch.
-
-**Why.** Two reviews of two branches on one simulator each look like the app
-misbehaving. Finding the cause took the SpringBoard log, the Mac's process
-list and `/tmp/p26-*.log`.
-
-**To do.** A check the launch paths can call — `build.sh`, `drivers.sh up`,
-and the hot-reload skill's `start.sh` — that refuses when the device carries
-today's label from a different live session, naming that session. Cheap: the
-label file is already on the Mac. A `PreToolUse` hook on `flutter run -d
-<udid>` over `mac.sh`/`ssh` would catch the hand-launched case too.
-
-**2.0 addition, 11 Nov 2026 (item 93).** Ship the check as a function a
-launch path can call, not only as a step inside `build.sh` and `drivers.sh up`.
-`flutter-hot-reload-mac` 2.0's `start.sh` calls it before launching; it
-refuses when the device carries today's label from a different live session,
-naming that session. `start.sh` also refuses when another run uses the same
-`REPO` (the shared-checkout case in item 24); that half lives in the
-hot-reload skill.
-
-**Done, 11 Nov 2026.** `_label_guard <udid>` in `skill/bin/lib.sh`: refuses
-when `$RDIR/labels/<udid>` carries another session's `by=` and was written today
-by the Mac's clock, naming the session; `LABEL_GUARD=off` overrides it.
-`bin/build.sh` calls it before building (a named `DEV` refuses, `--all` skips
-the device), and `drivers.sh up <udid>` before anything else. Still open: the
-`start.sh` call (the hot-reload skill's), the `PreToolUse` hook for a
-hand-launched `flutter run`, and phones, which carry no label (item 174).
-
-**2 Dec 2026.** `wall.sh label` and `wall.sh unlabel` call `_label_guard` on their target, so a session can
-no longer relabel or clear a device another session named today; three tests, which failed before. The
-refusal no longer tells the reader about `LABEL_GUARD=off`, and says to tell the user instead. Still open:
-`LABEL_GUARD=off` is an environment variable the session itself can set, so it moves to item 185's user-only
-switch; the `PreToolUse` hook for a hand-launched `flutter run` is covered by item 183's dispatcher; the
-`start.sh` call is the hot-reload skill's.
-
-**3 Dec 2026: the "live session" half.** The guard refused any label from today, so a label left by a session
-that had ended stopped every other session until the user cleared it: `cyan · 776bb15`'s label from 16:57 held
-hz's iPhone 11 against the item 193 sweep at 23:00, and `LABEL_GUARD=off` was refused by the auto-mode
-classifier in two sessions. A label from today now holds the device only while its session is live: a session
-on this machine whose id starts with the label's is running (a file in `~/.claude/sessions`, `MD_SESSIONS_DIR`),
-the device has a live driver, or the label is younger than `LABEL_STALE_AFTER` (1 h, the wall's threshold, which
-covers a session on another machine). A label that is none of those is taken, and the guard says so. The Mac-side
-age read tries GNU `stat -c` before BSD `stat -f`, since GNU's `-f` succeeds with the file system's status. Five
-tests, which failed before. `_label_default`'s age read has the BSD-first order still; it matters only under
-`TRANSPORT=local` on Linux.
-
-**Then: a driver that is up is not one in use.** cyan's forwarder for the iPhone 11 (`iproxy.py`, port 22187)
-had run since 16:53 with nothing connecting, so the guard still counted cyan as live. `iproxy.py` now sets the
-time on `MD_IPROXY_STAMP` (`$RDIR/iproxy-<port>.used`, from `deviceup.sh`) on every connection, and the
-platform verb `driver-idle <id> <port>` gives the seconds since (ios-device; the forwarder's log time for one
-started before the stamp). A driver idle for `LABEL_STALE_AFTER` or more no longer holds a label; a platform
-that cannot say (`driver-idle` exit 2: ios, android) keeps counting an up driver as in use. Twelve tests, which
-failed before.
 
 ## 113. The ssh transport only reaches a Mac; a remote Linux box with an Android emulator cannot be driven — **OPEN**
 

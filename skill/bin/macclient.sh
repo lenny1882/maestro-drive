@@ -20,9 +20,12 @@ _md_version() {
   fi
 }
 _md_tok() { printf 'a%s' "$(printf '%s' "$1" | base64 | tr -d '\n')"; }
+# Who is asking: the session's label identity, from lib.sh's _label_by (items
+# 112, 183). The Mac refuses a device-acting verb on a device another BY holds.
+_md_by() { if type _label_by >/dev/null 2>&1; then _label_by; fi; }
 _md_line() {  # _md_line <verb> [<arg>...]
   local l a
-  l="md1 $(_md_version) $(_md_tok "$(printf 'REPO=%s\nRJAVA=%s\nRMAESTRO=%s' "${REPO:-}" "${RJAVA:-}" "${RMAESTRO:-}")") $1"
+  l="md1 $(_md_version) $(_md_tok "$(printf 'REPO=%s\nRJAVA=%s\nRMAESTRO=%s\nBY=%s' "${REPO:-}" "${RJAVA:-}" "${RMAESTRO:-}" "$(_md_by)")") $1"
   shift
   for a in "$@"; do l="$l $(_md_tok "$a")"; done
   printf 'bash ~/.maestro-drive/dispatch.sh %s' "$l"

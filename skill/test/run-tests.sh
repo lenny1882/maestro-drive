@@ -5911,8 +5911,9 @@ out=$(lg OLD); rc=$?
   || no "a peer's label from a previous day is work that has ended" "rc=$rc: $out"
 out=$(lg NONE); rc=$?
 [ "$rc" = 0 ] && ok "an unlabelled device lets it through" || no "an unlabelled device lets it through" "rc=$rc: $out"
+# The session it stops could set it, so there is no override (item 112, 4 Dec 2026).
 out=$(lg PEER LABEL_GUARD=off); rc=$?
-[ "$rc" = 0 ] && ok "LABEL_GUARD=off overrides it" || no "LABEL_GUARD=off overrides it" "rc=$rc: $out"
+[ "$rc" = 1 ] && ok "LABEL_GUARD=off does not override it" || no "LABEL_GUARD=off does not override it" "rc=$rc: $out"
 
 # A label from today holds the device only while its session is live: running
 # on this machine, driving the device, or labelled within the hour. One that is
@@ -7165,5 +7166,56 @@ t0=$(date +%s); out=$(PATH="$HG/stub:$PATH" RDIR="$HG/rd" timeout 15 bash "$REPO
 pkill -f "$HG/stub/python3" 2>/dev/null
 bad=$(grep -n 'nohup' "$REPO/remote/verbs.sh" | grep -v '^[0-9]*: *#' | grep -v 'exec nohup .*) < /dev/null > [^&]* 2>&1 &$')
 [ -z "$bad" ] && ok "every server a verb starts is a redirected group" || no "every server a verb starts is a redirected group" "$bad"
+
+echo
+echo "the Mac's verbs refuse a device another session holds (items 112, 183)"
+# The guard above runs on this machine, so mac.sh went round it. The verbs that
+# act on a device check the label on the Mac, against the BY the client sends.
+HD="$TMP/held112"; mkdir -p "$HD/rd/labels" "$HD/mods/stubp"
+printf '#!/bin/sh\ncase "$1" in\n  driver-scan) cat "%s/drivers" 2>/dev/null ;;\n  driver-idle) cat "%s/idle" 2>/dev/null ;;\n  *) echo "module $*" ;;\nesac\nexit 0\n' "$HD" "$HD" > "$HD/mods/stubp/platform.sh"
+PEER=0000AAAA-0000-0000-0000-00000000000P; MINE=0000AAAA-0000-0000-0000-00000000000M
+OLD=0000AAAA-0000-0000-0000-00000000000O; STALE=0000AAAA-0000-0000-0000-00000000000S
+printf 'name=n\ngroup=g\nby=cyan \xc2\xb7 d978fd3\n' > "$HD/rd/labels/$PEER"
+printf 'name=n\ngroup=g\nby=blue \xc2\xb7 aaaaaaa\n' > "$HD/rd/labels/$MINE"
+cp "$HD/rd/labels/$PEER" "$HD/rd/labels/$OLD"; touch -d '2 days ago' "$HD/rd/labels/$OLD"
+cp "$HD/rd/labels/$PEER" "$HD/rd/labels/$STALE"; touch -d "@$(( $(date +%s) - 7300 ))" "$HD/rd/labels/$STALE"
+hv(){ RDIR="$HD/rd" RMODS="$HD/mods" BY='blue · aaaaaaa' bash "$REPO/remote/verbs.sh" "$@" 2>&1 </dev/null; }
+for call in "platform stubp launch $PEER app" "platform stubp install $PEER /x" "platform stubp boot $PEER" \
+            "platform stubp driver-up $PEER" "platform stubp kill $PEER app" "platform stubp uninstall $PEER app" \
+            "install-all stubp $HD/rd/a.app app $MINE $PEER" "label-set $PEER n g blue" "label-clear $PEER" \
+            "rig-down-one stubp $PEER" "label-clear-shutdown stubp $PEER" "driver-stop 99999 $PEER" \
+            "drivers-stop-all" "labels-clear-all"; do
+  read -r -a cv <<< "$call"
+  out=$( [ "${cv[0]}" = flow-run ] && echo || true; hv "${cv[@]}"); rc=$?
+  { [ "$rc" = 65 ] && grep -q "held by another session: cyan · d978fd3" <<< "$out" && ! grep -q '^module' <<< "$out" \
+    && [ -e "$HD/rd/labels/$PEER" ]; } && ok "refused on a peer's device: $call" || no "refused on a peer's device: $call" "rc=$rc: $out"
+done
+out=$(printf 'appId: x\n---\n- back\n' | RDIR="$HD/rd" RMODS="$HD/mods" BY='blue · aaaaaaa' bash "$REPO/remote/verbs.sh" flow-run stubp $PEER 0 1 - 2>&1); rc=$?
+[ "$rc" = 65 ] && ok "refused on a peer's device: flow-run" || no "refused on a peer's device: flow-run" "rc=$rc: $out"
+out=$(hv platform stubp launch "$MINE" app); rc=$?
+[ "$rc" = 0 ] && grep -q "^module launch $MINE" <<< "$out" && ok "this session's own device runs" || no "this session's own device runs" "rc=$rc: $out"
+out=$(hv platform stubp launch "$OLD" app); rc=$?
+[ "$rc" = 0 ] && ok "a label from a previous day does not hold the device" || no "a label from a previous day does not hold the device" "rc=$rc: $out"
+out=$(hv platform stubp launch "$STALE" app); rc=$?
+[ "$rc" = 0 ] && ok "a label from today over an hour old, with no driver, does not hold it" || no "a label from today over an hour old, with no driver, does not hold it" "rc=$rc: $out"
+echo "$STALE 22099" > "$HD/drivers"; : > "$HD/idle"
+out=$(hv platform stubp launch "$STALE" app); rc=$?
+[ "$rc" = 65 ] && grep -q 'driver in use, on port 22099' <<< "$out" && ok "an hour-old label with a driver in use holds it" \
+  || no "an hour-old label with a driver in use holds it" "rc=$rc: $out"
+echo 7200 > "$HD/idle"
+out=$(hv platform stubp launch "$STALE" app); rc=$?
+[ "$rc" = 0 ] && ok "a driver idle over an hour does not" || no "a driver idle over an hour does not" "rc=$rc: $out"
+rm -f "$HD/drivers" "$HD/idle"
+out=$(hv platform stubp installed-info "$PEER" app); rc=$?
+[ "$rc" = 0 ] && ok "a read on a peer's device runs" || no "a read on a peer's device runs" "rc=$rc: $out"
+out=$(RDIR="$HD/rd" RMODS="$HD/mods" bash "$REPO/remote/verbs.sh" platform stubp launch "$PEER" app 2>&1); rc=$?
+[ "$rc" = 65 ] && ok "a request with no BY is no one's, and is refused a held device" || no "a request with no BY is no one's, and is refused a held device" "rc=$rc: $out"
+# The client sends BY in the request's context.
+( . "$REPO/bin/macclient.sh"; _label_by(){ printf 'blue · aaaaaaa'; }
+  l=$(MD_CODE_VERSION=dev _md_line ping); t=$(set -- $l; echo "$5")
+  printf '%s' "${t#a}" | base64 -d ) > "$HD/ctx" 2>&1
+grep -qx 'BY=blue · aaaaaaa' "$HD/ctx" && ok "the client sends the session's BY in the context" || no "the client sends the session's BY in the context" "$(cat "$HD/ctx")"
+out=$(fm "md1 dev $(printf a; printf 'BY=blue · aaaaaaa' | base64 | tr -d '\n') ping"); rc=$?
+[ "$rc" = 0 ] && ok "the dispatcher takes BY in the context" || no "the dispatcher takes BY in the context" "rc=$rc: $out"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

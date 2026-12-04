@@ -87,12 +87,58 @@ _framework() { local m=$1; shift; _mod "$m"; [ -r "$RMODS/$m/framework.sh" ] || 
 L="$RDIR/labels"
 PORTS_MAP="$RDIR/ports.map"
 
+# --- device ownership (items 112, 183) ----------------------------------------
+# A verb that acts on a device refuses, exit 65, when another session holds it:
+# its label names another BY than the request's, was written today by this
+# Mac's clock, and is under LABEL_STALE_AFTER old or has a driver in use. The
+# same rules as _label_guard in lib.sh, less "its session runs on the machine
+# the request came from", which only that machine can see; the client's guard
+# adds it before asking. BY comes in the request's context. A request with no
+# BY is no one's, so every labelled device refuses it.
+STALE=${LABEL_STALE_AFTER:-3600}
+_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
+_day()   { date -d "@$1" +%F 2>/dev/null || date -r "$1" +%F; }
+_held_why() {  # _held_why <udid>: prints why another session holds it; 1 when none does
+  local F="$L/$1" by M age row port mod idle
+  [ -s "$F" ] || return 1
+  by=$(sed -n 's/^by=//p' "$F" | head -1)
+  [ -n "$by" ] && [ "$by" != "${BY:-}" ] || return 1
+  M=$(_mtime "$F") || return 1
+  [ "$(_day "$M")" = "$(date +%F)" ] || return 1
+  age=$(( $(date +%s) - M ))
+  if [ "$age" -lt "$STALE" ]; then echo "$by; it was written $(( age / 60 )) min ago"; return 0; fi
+  for mod in "$RMODS"/*/platform.sh; do
+    row=$(sh "$mod" driver-scan 2>/dev/null | awk -v d="$1" '$1==d{print $2; exit}')
+    [ -n "$row" ] || continue
+    port=$row
+    idle=$(sh "$mod" driver-idle "$1" "$port" 2>/dev/null) || idle=
+    case "$idle" in ""|*[!0-9]*) idle= ;; esac
+    if [ -z "$idle" ] || [ "$idle" -lt "$STALE" ]; then echo "$by; the device has a driver in use, on port $port"; return 0; fi
+  done
+  return 1
+}
+_held() {  # _held <udid>...: refuses, exit 65, if another session holds any
+  local u why
+  for u; do
+    why=$(_held_why "$u") || continue
+    echo "maestro-drive verb $verb: refused: $u is held by another session: $why." >&2
+    echo "  Use another device, or wait for this one, up to 5 min:  wall.sh wait $u 300" >&2
+    exit 65
+  done
+}
+_held_none() {  # refuses, exit 65, while another session holds any device
+  local f; for f in "$L"/*; do [ -f "$f" ] && _held "${f##*/}"; done; return 0
+}
+
 case "$verb" in
   ping) echo "maestro-drive ${MD_VERSION:-local}" ;;
 
   # --- the modules --------------------------------------------------------------
   platform)   [ $# -ge 2 ] || _bad "platform <module> <verb> [args]"
-              _mod "$2"; _margs "${@:3}"; _platform "$@" ;;
+              _mod "$2"
+              case "$2" in boot|shutdown|install|uninstall|driver-up|driver-down|launch|kill|prefs-flush)
+                [ $# -ge 3 ] && _held "$3" ;; esac
+              _margs "${@:3}"; _platform "$@" ;;
   framework)  [ $# -ge 2 ] || _bad "framework <module> <verb> [args]"
               _mod "$2"; _margs "${@:3}"; _framework "$@" ;;
   driver-build)  # the phone driver from source (item 163)
@@ -140,7 +186,7 @@ case "$verb" in
         "$(sed -n 's/^by=//p' "$F" | head -1)" "$(sed -n 's/^name=//p' "$F" | head -1)" "$(( N - M ))"
     done ;;
   label-set)   # <udid> <name> <group> <by>
-    _id "$1"; _text "$2"; _text "$3"; _text "$4"
+    _id "$1"; _text "$2"; _text "$3"; _text "$4"; _held "$1"
     mkdir -p "$L" && printf 'name=%s\ngroup=%s\nby=%s\n' "$2" "$3" "$4" > "$L/$1" ;;
   label-default)  # <udid> <name> <group> <by> <driver-live 0|1> <stale-after>
     # Fills a blank, keeps this session's, keeps one with a live driver, and
@@ -152,12 +198,12 @@ case "$verb" in
     [ "$5" = 1 ] && exit 0
     AGE=$(( $(date +%s) - $(stat -c %Y "$F" 2>/dev/null || stat -f %m "$F" 2>/dev/null || date +%s) ))
     [ "$AGE" -gt "$6" ] && printf '%s\n' "$body" > "$F"; exit 0 ;;
-  label-clear) _id "$1"; rm -f "$L/$1" ;;
+  label-clear) _id "$1"; _held "$1"; rm -f "$L/$1" ;;
   label-drop-if)  # <udid> <by>: only if the label still names that session
     _id "$1"; _text "$2"; grep -qxF "by=$2" "$L/$1" 2>/dev/null && rm -f "$L/$1" ;;
   labels-by)   cd "$L" 2>/dev/null && grep -H '^by=' * 2>/dev/null | sed 's/:by=/ /' ;;
   labels-not-by) _text "$1"; grep -l . "$L"/* 2>/dev/null | xargs grep -L "$1" 2>/dev/null ;;
-  labels-clear-all) rm -rf "$L" ;;
+  labels-clear-all) _held_none; rm -rf "$L" ;;
   claim-add)   # <by> <udid>: a phone forwarder this session started
     _text "$1"; _id "$2"; C="$RDIR/claims/$(_by_file "$1")"
     mkdir -p "$RDIR/claims"; grep -qx "$2" "$C" 2>/dev/null || echo "$2" >> "$C" ;;
@@ -182,11 +228,11 @@ case "$verb" in
   rig-clear) _text "$1"; rm -f "$RDIR/rig/$(_by_file "$1")" ;;
   rig-all)   cat "$RDIR"/rig/* 2>/dev/null ;;
   rig-down-one)  # <module> <udid>: driver, label and simulator
-    _mod "$1"; _id "$2"
+    _mod "$1"; _id "$2"; _held "$2"
     _platform "$1" driver-down "$2" 2>/dev/null
     rm -f "$L/$2"
     _platform "$1" shutdown "$2" 2>/dev/null; true ;;
-  label-clear-shutdown) _mod "$1"; _id "$2"; rm -f "$L/$2"; _platform "$1" shutdown "$2" 2>/dev/null; true ;;
+  label-clear-shutdown) _mod "$1"; _id "$2"; _held "$2"; rm -f "$L/$2"; _platform "$1" shutdown "$2" 2>/dev/null; true ;;
   driver-scan-all)  # <module>: its drivers and the phones' forwarders, with the module that saw each
     _mod "$1"
     for M in "$RMODS/$1/platform.sh" "$RMODS/ios-device/platform.sh"; do
@@ -194,7 +240,7 @@ case "$verb" in
       sh "$M" driver-scan 2>/dev/null | awk -v m="${M%/platform.sh}" 'NF>=2{n=split(m,a,"/"); print $1, $2, a[n]}'
     done | awk '!seen[$1" "$2]++' ;;
   driver-stop)  # <pid> <udid>: only a driver process
-    _num "$1"; _id "$2"
+    _num "$1"; _id "$2"; _held "$2"
     case "$(ps -o command= -p "$1" 2>/dev/null)" in
       *xcodebuild*|*maestro*|*iproxy.py*|*XCTRunner*|*Runner*) kill "$1" 2>/dev/null ;;
       "") ;;
@@ -202,6 +248,7 @@ case "$verb" in
     esac
     pkill -f "test-without-building.*$2" 2>/dev/null; true ;;
   drivers-stop-all)
+    _held_none
     pkill -f 'maestro-driver-iosUITests-Runner' 2>/dev/null
     pkill -f 'test-without-building' 2>/dev/null; true ;;
 
@@ -264,7 +311,7 @@ case "$verb" in
     maestro --device "$1" hierarchy > "$RDIR/hier.json" 2>/dev/null
     python3 "$RHELP/hier.py" "$RDIR/hier.json" ;;
   flow-run)  # <module> <device> <settle> <quiet 0|1> <shot name|-> [-e KEY=VALUE]...  flow on stdin
-    _mod "$1"; _id "$2"; _secs "$3"; _num "$4"; [ "$5" = - ] || _word "$5"
+    _mod "$1"; _id "$2"; _secs "$3"; _num "$4"; [ "$5" = - ] || _word "$5"; _held "$2"
     m=$1 d=$2 settle=$3 quiet=$4 shot=$5; shift 5
     envs=(); while [ $# -gt 0 ]; do
       [ "$1" = -e ] && [ $# -ge 2 ] || _bad "flow-run takes -e KEY=VALUE pairs only"
@@ -317,6 +364,7 @@ case "$verb" in
     else _framework "$1" traffic-one "$B" "$I" "$3"; fi ;;
   install-all)  # <module> <artefact> <app id> <device>...: ONE round trip, the OR of the installs
     _mod "$1"; _path "$2"; [ -z "$3" ] || _word "$3"; m=$1 a=$2 id=$3; shift 3
+    for u; do _id "$u"; done; _held "$@"
     rc=0; for u; do _id "$u"; _platform "$m" install "$u" "$a" "$id" || rc=1; done; exit $rc ;;
   preflight)  # <platform> <framework> <device> <app id> <build marker>
     _mod "$1"; _mod "$2"; _id "$3"; [ -z "$4" ] || _word "$4"; _text "$5"

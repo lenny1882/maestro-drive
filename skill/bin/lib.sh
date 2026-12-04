@@ -402,11 +402,11 @@ _mac() {
   local a c rc
   case "${TRANSPORT:-ssh}" in
     local)
-      timeout "$TMO" env MD_VIA=local RDIR="$RDIR" RHELP="$RHELP" RMODS="$RMODS" REPO="${REPO:-}" \
+      timeout "$TMO" env MD_VIA=local BY="$(_label_by)" RDIR="$RDIR" RHELP="$RHELP" RMODS="$RMODS" REPO="${REPO:-}" \
         RJAVA="${RJAVA:-}" RMAESTRO="${RMAESTRO:-}" bash "$_MD_SKILL/remote/verbs.sh" "$@"
       return $? ;;
     bridge)
-      c="MD_VIA=local RDIR=$(_sq "$RDIR") RHELP=$(_sq "$RHELP") RMODS=$(_sq "$RMODS") REPO=$(_sq "${REPO:-}") RJAVA=$(_sq "${RJAVA:-}") RMAESTRO=$(_sq "${RMAESTRO:-}") bash $(_sq "$_MD_SKILL/remote/verbs.sh")"
+      c="MD_VIA=local BY=$(_sq "$(_label_by)") RDIR=$(_sq "$RDIR") RHELP=$(_sq "$RHELP") RMODS=$(_sq "$RMODS") REPO=$(_sq "${REPO:-}") RJAVA=$(_sq "${RJAVA:-}") RMAESTRO=$(_sq "${RMAESTRO:-}") bash $(_sq "$_MD_SKILL/remote/verbs.sh")"
       for a in "$@"; do c="$c $(_sq "$a")"; done
       _bridge_send "$c"
       return $? ;;
@@ -576,8 +576,9 @@ _label_by() {
 #
 # Prints the refusal on stderr and returns 1; returns 0 on no label, an
 # unreadable one, our own, one from a previous day, or a stale one.
-# LABEL_GUARD=off skips it; the refusal does not advertise that, because the
-# session reading it is the one it exists to stop (item 185). Callable by a
+# Nothing switches it off: the session it stops could set any switch it reads
+# (items 112, 185). The Mac's device-acting verbs check the same label (verbs.sh
+# _held), so going round this function with mac.sh is refused there. Callable by a
 # dependent that sources this file: flutter-hot-reload-mac 2.0's start.sh calls
 # it before launching.
 : "${LABEL_STALE_AFTER:=3600}"
@@ -637,7 +638,6 @@ _label_live() {  # _label_live <udid> <by> <age> [<module>]
 
 _label_guard() {  # _label_guard <udid>
   local udid=${1:?_label_guard <udid>} mine row u day today by name age
-  [ "${LABEL_GUARD:-on}" = off ] && return 0
   mine=$(_label_by)
   row=$(_label_rows "$udid") || return 0
   [ -n "$row" ] || return 0

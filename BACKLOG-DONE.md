@@ -3174,6 +3174,90 @@ form, for `tapon` and `point`. Passing `--index` with no number says so. Run liv
 on 5 Nov 2026: `tapon "^General$" --index 0` in Settings opened General. `type`
 still has no way to pick an index, which is item 134.
 
+## 112. Nothing stops a second session launching onto a device another session has labelled — **DONE, 4 Dec 2026**
+
+**Part of the enforcement work (index, step 5).**
+
+**What.** 21 Oct 2026, one iPhone 16 Pro (C61983AE): this session had labelled
+it and was driving a branch build; a peer session, on another ticket, ran `flutter run`
+onto the same UDID at 16:37 and again at 16:44, and SpringBoard logged
+"Termination requested by simulator host" each time. The driver went with it
+(`nothing listening on 22087`), the app came back as the other branch's build,
+and the first symptom on this side was the tree turning into the home screen
+mid-journey. `drivers.sh rig status` did show `BY cyan · d978fd3` against the
+device; nothing read it before the launch.
+
+**Why.** Two reviews of two branches on one simulator each look like the app
+misbehaving. Finding the cause took the SpringBoard log, the Mac's process
+list and `/tmp/p26-*.log`.
+
+**To do.** A check the launch paths can call — `build.sh`, `drivers.sh up`,
+and the hot-reload skill's `start.sh` — that refuses when the device carries
+today's label from a different live session, naming that session. Cheap: the
+label file is already on the Mac. A `PreToolUse` hook on `flutter run -d
+<udid>` over `mac.sh`/`ssh` would catch the hand-launched case too.
+
+**2.0 addition, 11 Nov 2026 (item 93).** Ship the check as a function a
+launch path can call, not only as a step inside `build.sh` and `drivers.sh up`.
+`flutter-hot-reload-mac` 2.0's `start.sh` calls it before launching; it
+refuses when the device carries today's label from a different live session,
+naming that session. `start.sh` also refuses when another run uses the same
+`REPO` (the shared-checkout case in item 24); that half lives in the
+hot-reload skill.
+
+**Done, 11 Nov 2026.** `_label_guard <udid>` in `skill/bin/lib.sh`: refuses
+when `$RDIR/labels/<udid>` carries another session's `by=` and was written today
+by the Mac's clock, naming the session; `LABEL_GUARD=off` overrides it.
+`bin/build.sh` calls it before building (a named `DEV` refuses, `--all` skips
+the device), and `drivers.sh up <udid>` before anything else. Still open: the
+`start.sh` call (the hot-reload skill's), the `PreToolUse` hook for a
+hand-launched `flutter run`, and phones, which carry no label (item 174).
+
+**2 Dec 2026.** `wall.sh label` and `wall.sh unlabel` call `_label_guard` on their target, so a session can
+no longer relabel or clear a device another session named today; three tests, which failed before. The
+refusal no longer tells the reader about `LABEL_GUARD=off`, and says to tell the user instead. Still open:
+`LABEL_GUARD=off` is an environment variable the session itself can set, so it moves to item 185's user-only
+switch; the `PreToolUse` hook for a hand-launched `flutter run` is covered by item 183's dispatcher; the
+`start.sh` call is the hot-reload skill's.
+
+**3 Dec 2026: the "live session" half.** The guard refused any label from today, so a label left by a session
+that had ended stopped every other session until the user cleared it: `cyan · 776bb15`'s label from 16:57 held
+hz's iPhone 11 against the item 193 sweep at 23:00, and `LABEL_GUARD=off` was refused by the auto-mode
+classifier in two sessions. A label from today now holds the device only while its session is live: a session
+on this machine whose id starts with the label's is running (a file in `~/.claude/sessions`, `MD_SESSIONS_DIR`),
+the device has a live driver, or the label is younger than `LABEL_STALE_AFTER` (1 h, the wall's threshold, which
+covers a session on another machine). A label that is none of those is taken, and the guard says so. The Mac-side
+age read tries GNU `stat -c` before BSD `stat -f`, since GNU's `-f` succeeds with the file system's status. Five
+tests, which failed before. `_label_default`'s age read has the BSD-first order still; it matters only under
+`TRANSPORT=local` on Linux.
+
+**Then: a driver that is up is not one in use.** cyan's forwarder for the iPhone 11 (`iproxy.py`, port 22187)
+had run since 16:53 with nothing connecting, so the guard still counted cyan as live. `iproxy.py` now sets the
+time on `MD_IPROXY_STAMP` (`$RDIR/iproxy-<port>.used`, from `deviceup.sh`) on every connection, and the
+platform verb `driver-idle <id> <port>` gives the seconds since (ios-device; the forwarder's log time for one
+started before the stamp). A driver idle for `LABEL_STALE_AFTER` or more no longer holds a label; a platform
+that cannot say (`driver-idle` exit 2: ios, android) keeps counting an up driver as in use. Twelve tests, which
+failed before.
+
+**4 Dec 2026: done — the Mac checks the label, and nothing switches the check off.** Item 183's
+dispatcher made 112 binding: a session can no longer reach a device except through the Mac's verbs,
+so the check moved there too. Each request carries the session's label identity (`BY`, from
+`_label_by`) in its context, and every verb that acts on a device refuses, exit 65, naming the holder,
+when another session holds it: `platform` boot, shutdown, install, uninstall, driver-up, driver-down,
+launch, kill and prefs-flush; `install-all`, `flow-run`, `label-set`, `label-clear`, `driver-stop`,
+`rig-down-one` and `label-clear-shutdown`. `drivers-stop-all` and `labels-clear-all` (`drivers.sh
+down-all`, which stopped every session's drivers) refuse while any device is held. "Holds" is
+`_label_guard`'s rule less the session-file check, which only the session's own machine can make:
+today's label from another `BY`, under `LABEL_STALE_AFTER` old or with a driver in use. Reads
+(screenshots, the tree, `installed-info`) run on any device. A request with no `BY` is no one's.
+`LABEL_GUARD=off` is gone: the session it stops could set it, and a dead session's label has been
+taken without it since 3 Dec. The `PreToolUse` hook for a hand-launched `flutter run` is not needed:
+the session key cannot run `flutter` on the Mac. Phones are item 174's, done. The `start.sh` call is
+the hot-reload skill's, outside this repo. 25 tests, 20 of which failed before; the other five (this
+session's own device, a label from a previous day, a stale one, an idle driver, a read) are the cases
+that must still run, and ran before too.
+
+
 ## 126. Maestro 2.12.1 streams on Xcode 27 without the symlink, and the toolkit still prescribes the symlink — **DONE**
 
 **What.** `wall.sh`, `wall.py`, `SKILL.md` and `driver-api.md` give one fix for

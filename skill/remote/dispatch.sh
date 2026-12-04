@@ -93,10 +93,13 @@ fi
 # The context: the project's checkout on the Mac and where its JDK and Maestro
 # are, from the project's conf. Each must be an existing directory, named by an
 # absolute path, outside the scratch and code folders.
-REPO=; RJAVA=; RMAESTRO=
+REPO=; RJAVA=; RMAESTRO=; BY=
 while IFS= read -r kv; do
   [ -n "$kv" ] || continue
   k=${kv%%=*}; v=${kv#*=}
+  # BY: the session's label identity, which the device-acting verbs compare
+  # with a device's label (items 112, 183). Text, not a path.
+  [ "$k" = BY ] && { BY=$v; continue; }
   case "$k" in REPO|RJAVA|RMAESTRO) ;; *) _refuse "bad context key: $k" ;; esac
   [ -z "$v" ] && continue
   case "$v" in /*) ;; *) _refuse "$k is not an absolute path" ;; esac
@@ -110,7 +113,7 @@ done <<< "$ctx"
 
 _log "$ver $verb"
 export MD_VIA=ssh MD_VERSION="$ver" RDIR="${MD_RDIR:-/tmp/maestro-mac}" \
-  RHELP="$CODE/remote" RMODS="$CODE/runners" REPO RJAVA RMAESTRO
+  RHELP="$CODE/remote" RMODS="$CODE/runners" REPO RJAVA RMAESTRO BY
 mkdir -p "$RDIR" 2>/dev/null
 # ${a[@]+...}: the Mac's bash 3.2 calls an empty array unbound under set -u.
 exec bash "$CODE/remote/verbs.sh" "$verb" ${args[@]+"${args[@]}"}
