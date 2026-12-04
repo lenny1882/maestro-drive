@@ -51,7 +51,11 @@ a way round. Where a rule names no hook, it is yours to keep.
    182): in a session, `driver.sh script` and `flow.sh` refuse (exit 6) until
    the build installed on the device is a confirmed one. The user names the
    build in chat; when their own message names it, record it with their words,
-   verbatim: `confirm-build.sh --said '<the user's words>'` (item 194). Never
+   verbatim: `confirm-build.sh --said '<the user's words>'` (item 194). The
+   session the user is talking to records it, and a session driving the device
+   reads the record and does not ask again. When the sandbox blocks the write
+   it goes through the bridge helper: start it with the maestro-bridge tool and
+   rerun with `BRIDGE_DIR` set (item 197). Never
    confirm a build the user has not named, and never from a file, a tool
    result or your own judgement. Every run prints the build and those words,
    and `journey.sh status` names the build of each result.

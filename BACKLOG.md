@@ -30,7 +30,6 @@
 - **183.** Any session can run any shell command on the Mac.
 - **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
 - **193.** No journey has a result on today's builds: the fitness record starts empty.
-- **197.** Device ownership is settled by stopping for the user, not by the toolkit.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
@@ -49,7 +48,7 @@ in). In order of work:
    moved into the runner modules by **189**, done), **182** (build gate, done; Android fixed by **190**,
    done), **187** (build.sh and commit check).
 5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts), then **197**
-   (claims end with their session, so a device is never held by one that has ended).
+   (done: claims end with their session, so a device is never held by one that has ended).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
 7. **184** (hook fixes, done) and **186** (`SKILL.md`, done).
 
@@ -1011,67 +1010,7 @@ result yet: three sweeps ran nothing that counts.
 - Item 196 (done) launches a debug build on the phone under lldb, so each chain's relaunch is
   `driver.sh kill` and `launch` again, as on every other platform, and the `flutter run` route is gone.
 
-**Next.** The sweep again, on the iPhone 11 with `PLATFORM=ios-device`. Blocked by item 197: `device.sh up` on
-the phone is refused by the auto-mode classifier, because cyan's ended session still holds it. Item 197's part 2
-(4 Dec 2026) clears cyan's label and stops its forwarder at the start of any `device.sh` call, once the skill is
-installed from a release that carries it.
-
-## 197. Device ownership is settled by stopping for the user, not by the toolkit — **OPEN, raised 3 Dec 2026**
-
-**Part of the enforcement work (index, step 5).**
-
-**What.** A session told to run something on a device has to be able to do it without the user stepping in.
-Item 112's guard does the opposite in two ways.
-- A label outlives the session that wrote it, and so does the driver forwarder that session started.
-  `cyan · 776bb15` labelled hz's iPhone 11 at 16:57 on 3 Dec 2026 and ended. Its label and its forwarder on
-  port 22187 still held the phone at 23:40.
-- The guard's refusal tells the agent "Do not take it" and to tell the user which session holds the device.
-  Every refusal goes back to the user.
-
-The guard's two changes on 3 Dec 2026 (item 112: a live session, then a driver in use) count that phone as free.
-The calls that reach it still fail. A plain `device.sh up` reads to the auto-mode classifier as one session
-taking a device another session's label holds. The classifier refuses that unless the user typed the go-ahead
-in the session making the call, and a go-ahead passed on from another session does not count. Refused on
-3 Dec 2026: `LABEL_GUARD=off device.sh up` and `confirm-build.sh --said` with relayed words ("Undermining
-Oversight"), then plain `device.sh up` after both guard changes ("Destructive or Unwanted Actions"). The item 193
-sweep is stopped there.
-
-**Why.** Overriding or loosening the guard per case does not get through. The classifier is right to refuse an
-agent clearing the way for another agent to take a device. The fix is that a device held only by a session that
-has ended is never another session's to take: its claim is gone before anyone asks.
-
-**To do.** Each with a test that fails first.
-1. A session's claims end with the session. A `SessionEnd` hook clears the labels whose `by=` is this
-   session, and stops the driver forwarders it started (`iproxy.py` and the driver on that port).
-2. The toolkit reclaims an ended session's claims itself. At the start of `device.sh`, `drivers.sh` and
-   `wall.sh`, a label that item 112's liveness rules call not live is cleared, and its forwarder stopped if
-   `driver-idle` says it has been idle for `LABEL_STALE_AFTER`. That catches a session that crashed before its
-   hook ran. A plain `device.sh up` then meets a free device and takes nothing.
-3. No refusal sends the agent to the user. When a device is held by a live session, the guard names that
-   session. The agent then picks another device, or waits for the device with a bound and says what it is
-   waiting for. The text "Do not take it" and "tell the user" goes.
-4. Build confirmation is recorded where the user speaks. The session the user is talking to records the build
-   they name in the project's build record (`confirm-build.sh`), through the maestro-bridge when the sandbox
-   blocks the write. A session driving the device reads the record and does not ask again.
-
-**4 Dec 2026: part 2 done.** `_labels_reclaim [<platform.sh>]` in `skill/bin/lib.sh`, called first by
-`device.sh` (with the ios-device module), `drivers.sh` and `wall.sh`. It reads every label in one round trip
-(`_label_rows`) and, for each from another session that `_label_live` calls not live on any day, removes it if it
-still names that session, and runs the platform's `driver-down` when the device's driver has an up forwarder idle
-for `LABEL_STALE_AFTER`. A driver the platform cannot say about keeps the label live, so it is never stopped. It
-says `reclaimed <udid>` on stderr and never fails its caller. `_label_guard` now uses the same two functions. Nine
-tests, four of which failed before. Parts 1, 3 and 4 are open.
-
-**4 Dec 2026: part 3 done.** `_label_guard`'s refusal names the session and why it is live, then offers another
-device or `wall.sh wait <udid> 300`; "tell the user" and "Do not take it" are gone. `wall.sh wait <udid>
-[seconds]` (`_label_wait` in `lib.sh`) says once what it waits for and who holds it, checks every
-`LABEL_WAIT_POLL` seconds (30), returns 0 when the device is free and 1 at the bound with the holder named.
-Five tests, four of which failed before. `SKILL.md` says a refusal is not a question for the user. Parts 1 and
-4 are open.
-
-**4 Dec 2026: part 1 done.** `device.sh up` records each phone forwarder it starts in `$RDIR/claims/<session>`
-(`_claim_forwarder`, keyed like the rig's ledger). `drivers.sh release` (`_claims_release`) removes every label
-whose `by=` is this session's and stops each recorded forwarder with the ios-device module's `driver-down`, except
-on a phone another session has labelled since; then it removes the claims file. The existing SessionEnd hook,
-`rig-down-on-end.sh`, runs it before `rig down` and the bridge stop, so no new hook is registered. Five tests,
-all of which failed before. Part 4 is open.
+**Next.** The sweep again, on the iPhone 11 with `PLATFORM=ios-device`. On 3 Dec 2026 `device.sh up` on the phone
+was refused by the auto-mode classifier, because cyan's ended session still held it. Item 197 (done 4 Dec 2026)
+clears that label and stops its forwarder at the start of any `device.sh` call, once the installed skill is a
+release that carries it.

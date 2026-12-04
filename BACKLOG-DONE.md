@@ -4683,3 +4683,71 @@ breakpoint and its Python script, attach, wait for `stopped`, continue. Run live
 - Live on hz's iPhone 11 (iOS 26.5.2), `3.0.10-uat (44)` debug: `launch` 15 to 16 s, store/PIN screen about
   20 s later; `kill` 3 s, leaving no app process, lldb or holder; `kill` again exits 2; launch, kill, launch
   repeated. `physical-device.md` section 7 and `reference/journeys.md` describe it.
+
+## 197. Device ownership is settled by stopping for the user, not by the toolkit — **DONE, 4 Dec 2026**
+
+**Part of the enforcement work (index, step 5).**
+
+**What.** A session told to run something on a device has to be able to do it without the user stepping in.
+Item 112's guard does the opposite in two ways.
+- A label outlives the session that wrote it, and so does the driver forwarder that session started.
+  `cyan · 776bb15` labelled hz's iPhone 11 at 16:57 on 3 Dec 2026 and ended. Its label and its forwarder on
+  port 22187 still held the phone at 23:40.
+- The guard's refusal tells the agent "Do not take it" and to tell the user which session holds the device.
+  Every refusal goes back to the user.
+
+The guard's two changes on 3 Dec 2026 (item 112: a live session, then a driver in use) count that phone as free.
+The calls that reach it still fail. A plain `device.sh up` reads to the auto-mode classifier as one session
+taking a device another session's label holds. The classifier refuses that unless the user typed the go-ahead
+in the session making the call, and a go-ahead passed on from another session does not count. Refused on
+3 Dec 2026: `LABEL_GUARD=off device.sh up` and `confirm-build.sh --said` with relayed words ("Undermining
+Oversight"), then plain `device.sh up` after both guard changes ("Destructive or Unwanted Actions"). The item 193
+sweep is stopped there.
+
+**Why.** Overriding or loosening the guard per case does not get through. The classifier is right to refuse an
+agent clearing the way for another agent to take a device. The fix is that a device held only by a session that
+has ended is never another session's to take: its claim is gone before anyone asks.
+
+**To do.** Each with a test that fails first.
+1. A session's claims end with the session. A `SessionEnd` hook clears the labels whose `by=` is this
+   session, and stops the driver forwarders it started (`iproxy.py` and the driver on that port).
+2. The toolkit reclaims an ended session's claims itself. At the start of `device.sh`, `drivers.sh` and
+   `wall.sh`, a label that item 112's liveness rules call not live is cleared, and its forwarder stopped if
+   `driver-idle` says it has been idle for `LABEL_STALE_AFTER`. That catches a session that crashed before its
+   hook ran. A plain `device.sh up` then meets a free device and takes nothing.
+3. No refusal sends the agent to the user. When a device is held by a live session, the guard names that
+   session. The agent then picks another device, or waits for the device with a bound and says what it is
+   waiting for. The text "Do not take it" and "tell the user" goes.
+4. Build confirmation is recorded where the user speaks. The session the user is talking to records the build
+   they name in the project's build record (`confirm-build.sh`), through the maestro-bridge when the sandbox
+   blocks the write. A session driving the device reads the record and does not ask again.
+
+**4 Dec 2026: part 2 done.** `_labels_reclaim [<platform.sh>]` in `skill/bin/lib.sh`, called first by
+`device.sh` (with the ios-device module), `drivers.sh` and `wall.sh`. It reads every label in one round trip
+(`_label_rows`) and, for each from another session that `_label_live` calls not live on any day, removes it if it
+still names that session, and runs the platform's `driver-down` when the device's driver has an up forwarder idle
+for `LABEL_STALE_AFTER`. A driver the platform cannot say about keeps the label live, so it is never stopped. It
+says `reclaimed <udid>` on stderr and never fails its caller. `_label_guard` now uses the same two functions. Nine
+tests, four of which failed before. Parts 1, 3 and 4 are open.
+
+**4 Dec 2026: part 3 done.** `_label_guard`'s refusal names the session and why it is live, then offers another
+device or `wall.sh wait <udid> 300`; "tell the user" and "Do not take it" are gone. `wall.sh wait <udid>
+[seconds]` (`_label_wait` in `lib.sh`) says once what it waits for and who holds it, checks every
+`LABEL_WAIT_POLL` seconds (30), returns 0 when the device is free and 1 at the bound with the holder named.
+Five tests, four of which failed before. `SKILL.md` says a refusal is not a question for the user. Parts 1 and
+4 are open.
+
+**4 Dec 2026: part 1 done.** `device.sh up` records each phone forwarder it starts in `$RDIR/claims/<session>`
+(`_claim_forwarder`, keyed like the rig's ledger). `drivers.sh release` (`_claims_release`) removes every label
+whose `by=` is this session's and stops each recorded forwarder with the ios-device module's `driver-down`, except
+on a phone another session has labelled since; then it removes the claims file. The existing SessionEnd hook,
+`rig-down-on-end.sh`, runs it before `rig down` and the bridge stop, so no new hook is registered. Five tests,
+all of which failed before. Part 4 is open.
+
+**4 Dec 2026: part 4 done, and the item with it.** The record has been the project's since item 194
+(`$MD_BUILDS_DIR`, `<project>/.maestro-drive-state/builds`), and `buildgate.py check` does not ask which session
+wrote it, so a session driving the device already read it without asking again. The gap was the write: a
+session the user talks to that was started in another repo has no sandbox write to that project. `confirm-build.sh`
+now writes directly when it can, and otherwise sends the same `buildgate.py confirm` through the bridge helper
+(`_bridge_send`, the user's words quoted for `sh`); with no helper serving it says to start one and records
+nothing (exit 3). Three tests, which failed before.

@@ -14,8 +14,10 @@
 # device matches that record, so a rebuild or reinstall needs confirming again.
 # The note is free text for you: the branch, commit or flavour you chose.
 #
-# Claude cannot write the record: sandboxed Bash cannot write under home, and
-# install.sh's permission rule keeps Claude's file tools out of that folder.
+# The record is the project's ($MD_BUILDS_DIR), so any session driving the device
+# reads it. install.sh's permission rule keeps Claude's file tools out of that
+# folder; when the sandbox blocks this script's own write (a session started in
+# another repo), it goes through the bridge helper (item 197).
 #
 # Its output also goes to ${TMPDIR:-/tmp}/confirm-build.log, for Claude to read.
 set -uo pipefail
@@ -41,4 +43,23 @@ info=$(_ssh "sh '$PLATFORM_SH' installed-info '$d' '$APP_ID'" 2>/dev/null)
 echo "installed on $d ($APP_ID):"
 if [ -n "$info" ]; then printf '%s\n' "$info" | sed 's/^/  /'
 else echo "  nothing: not installed, or the platform cannot see it"; exit 1; fi
-printf '%s\n' "$info" | python3 "$HERE/buildgate.py" confirm "$APP_ID" "$d" "$NOTE"
+# The record is written where the user speaks (item 197): the session they are
+# talking to records the build they name, and a session driving the device reads
+# it from the project and does not ask again. That session's sandbox may not
+# cover the project's folder (it was started in another repo), so when the
+# folder cannot be written from here the write goes through the bridge helper,
+# which runs outside the sandbox (item 96), with the same record.
+if { mkdir -p "$MD_BUILDS_DIR" && [ -w "$MD_BUILDS_DIR" ]; } 2>/dev/null; then
+  printf '%s\n' "$info" | python3 "$HERE/buildgate.py" confirm "$APP_ID" "$d" "$NOTE"
+  exit $?
+fi
+if [ -z "${BRIDGE_DIR:-}" ] || ! [ -p "$BRIDGE_DIR/control" ]; then
+  echo "confirm-build: the sandbox blocks writing $MD_BUILDS_DIR, and no bridge helper is serving." >&2
+  echo "  Nothing was recorded. Start the helper (the maestro-bridge MCP tool, start) and run this again" >&2
+  echo "  with BRIDGE_DIR set to the directory it prints." >&2
+  exit 3
+fi
+q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+echo "confirm-build: the sandbox blocks writing $MD_BUILDS_DIR; recording through the bridge helper."
+printf '%s\n' "$info" | TMO=60 _bridge_send "MD_BUILDS_DIR=$(q "$MD_BUILDS_DIR") MD_CONFIRM_BY=$(q "${MD_CONFIRM_BY:-}") \
+python3 $(q "$HERE/buildgate.py") confirm $(q "$APP_ID") $(q "$d") $(q "$NOTE")"

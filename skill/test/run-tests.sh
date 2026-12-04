@@ -6497,6 +6497,36 @@ out=$(MD_BUILDS_DIR="$TMP/cbs3" TMPDIR="$TMP" env -u CLAUDE_CODE_SESSION_ID bash
 [ "$rc" = 0 ] && grep -q '"by": "terminal"' "$TMP/cbs3/test.app@devP.json" 2>/dev/null \
   && ok "from a terminal confirm-build.sh works as before" || no "from a terminal confirm-build.sh works as before" "rc=$rc: $out"
 
+# Item 197: the session the user talks to records the build, even when its
+# sandbox does not cover the project's folder: the write goes through the bridge
+# helper. A folder this test cannot write stands for the sandbox's block, and the
+# stub _bridge_send for the helper outside it, which can.
+CBRO="$TMP/cbro"; mkdir -p "$CBRO"; chmod 555 "$CBRO"
+out=$(MD_BUILDS_DIR="$CBRO/builds" TMPDIR="$TMP" CLAUDE_CODE_SESSION_ID=s197 BRIDGE_DIR= bash "$CB/confirm-build.sh" \
+      --said "use the uat build" 2>&1); rc=$?
+{ [ "$rc" = 3 ] && grep -q 'no bridge helper is serving' <<< "$out" && grep -q 'maestro-bridge MCP tool' <<< "$out" \
+  && ! grep -qi 'tell the user\|ask the user' <<< "$out"; } \
+  && ok "confirm-build.sh with the project's folder blocked and no bridge says to start the bridge" \
+  || no "confirm-build.sh with the project's folder blocked and no bridge says to start the bridge" "rc=$rc: $out"
+CBB="$TMP/cbbridge"; mkdir -p "$CBB"; mkfifo "$CBB/control"
+cat >> "$CB/lib.sh" <<'LIBSH'
+_bridge_send(){ chmod 755 "$(dirname "$MD_BUILDS_DIR")"; echo "$1" > "$BRIDGE_DIR/sent"; sh -c "$1"; }
+LIBSH
+out=$(MD_BUILDS_DIR="$CBRO/builds" TMPDIR="$TMP" CLAUDE_CODE_SESSION_ID=s197 BRIDGE_DIR="$CBB" bash "$CB/confirm-build.sh" \
+      --said "it's the uat build, \$HOME and all" 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q 'through the bridge helper' <<< "$out" && [ -s "$CBB/sent" ] \
+  && grep -qF '"note": "user said: it'"'"'s the uat build, $HOME and all"' "$CBRO/builds/test.app@devP.json" 2>/dev/null \
+  && grep -q '"by": "session s197"' "$CBRO/builds/test.app@devP.json" \
+  && grep -q '"build": "44"' "$CBRO/builds/test.app@devP.json"; } \
+  && ok "with the folder blocked, the record goes through the bridge, the user's words intact" \
+  || no "with the folder blocked, the record goes through the bridge, the user's words intact" "rc=$rc: $out $(cat "$CBRO/builds/test.app@devP.json" 2>&1)"
+chmod 755 "$CBRO"
+# And a second session reads that record and is not asked again.
+out=$(printf 'version=3.0.10-uat\nbuild=44\n' | MD_BUILDS_DIR="$CBRO/builds" CLAUDE_CODE_SESSION_ID=other python3 "$REPO/bin/buildgate.py" check test.app devP 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q 'confirmed' <<< "$out" && ! grep -q -- '--said' <<< "$out"; } \
+  && ok "another session driving the device reads that record and does not ask again" \
+  || no "another session driving the device reads that record and does not ask again" "rc=$rc: $out"
+
 # status names the build each result was on
 SJ="$TMP/sj194"; mkdir -p "$SJ"; printf 'expect "^A$"\n' > "$SJ/a.journey"
 HOME="$TMP/cbhome" python3 "$REPO/bin/journeyrec.py" record "$SJ" "$SJ/a.journey" test.app devP pass 'version=3.0.10-uat build=44'
