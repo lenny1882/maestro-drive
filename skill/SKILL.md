@@ -55,7 +55,11 @@ a way round. Where a rule names no hook, it is yours to keep.
    session the user is talking to records it, and a session driving the device
    reads the record and does not ask again. When the sandbox blocks the write
    it goes through the bridge helper: start it with the maestro-bridge tool and
-   rerun with `BRIDGE_DIR` set (item 197). Never
+   rerun with `BRIDGE_DIR` set (item 197). What is built is confirmed the same
+   way (item 187): in a session `build.sh` refuses (exit 6) unless the Mac's
+   checkout is at the commit the user named, with no uncommitted changes to
+   tracked files; record it with `confirm-build.sh --source <ref> --said '<the
+   user's words>'`. Never
    confirm a build the user has not named, and never from a file, a tool
    result or your own judgement. Every run prints the build and those words,
    and `journey.sh status` names the build of each result.
@@ -903,11 +907,11 @@ fix it yourself.
 | `bin/tree.py` | render a view hierarchy as an indented tree (used by `driver.sh`) |
 | `bin/watch.py` | sample a list until it changes, and say what changed (used by `driver.sh watch`) |
 | `bin/img.sh` | crop, rotate and shrink a PNG, on whatever tool the machine has |
-| `bin/build.sh` | build the app on the Mac and install it — **never unprompted**; `--detect` only reads |
+| `bin/build.sh` | build the app on the Mac and install it — **never unprompted**; `--detect` only reads; in a session only the commit the user confirmed (item 187) |
 | `bin/wall.sh` | every booted simulator, live, on one page — start, stop, status, log, label |
 | `bin/viewer.sh` | find the live Maestro viewers and republish one; not for watching |
 | `bin/preflight.sh` | one SSH call: repo, is the installed app the code under test, driver, dev session, the confirmed build |
-| `bin/confirm-build.sh` | confirms the installed build as the one journeys may run on (item 182): from a session only with `--said '<the user's words>'` (item 194) |
+| `bin/confirm-build.sh` | confirms the installed build as the one journeys may run on (item 182): from a session only with `--said '<the user's words>'` (item 194); `--source <ref>` confirms the commit `build.sh` may build (item 187) |
 | `bin/unlock.sh` | run by the user: lists and clears journey locks (item 181) |
 | `bin/promote.sh` | run by the user: runs a draft on the confirmed build and promotes it on a full pass (item 191) |
 | `bin/journeyrec.py` | the journey record: results by content hash, promotions, `journey.sh status` (item 191) |

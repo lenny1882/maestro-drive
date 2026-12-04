@@ -973,6 +973,17 @@ build, by a command of theirs that writes under `~/.local/state/maestro-drive/`.
 set, `confirm-build.sh` records the marker's commit and the gate checks it. Tests: build refused with no
 confirmation and with one for another commit; gate refuses a marker commit that differs.
 
+**4 Dec 2026: the build half done.** Fitted to items 194 and 197 rather than a command of the user's under
+`~/.local/state`: the session the user talks to records the branch or commit they name with
+`confirm-build.sh --source <ref> --said '<their words>'`, which resolves the ref in the Mac's checkout and writes
+`$MD_BUILDS_DIR/source-<app-id>.json` (ref, commit, words, session), through the bridge when the sandbox blocks the
+project's folder. In a session, `build.sh` reads the checkout's commit, branch and tracked changes in one round
+trip before building and runs `buildgate.py source-check`: no record, another commit, or uncommitted changes to
+tracked files exit 6 naming the checkout and what was confirmed. `--install-only` and a terminal are not checked.
+The hook refuses changing `HOME` or the session id, or clearing the environment, around `build.sh`, as it does
+around `driver.sh`. Ten tests, seven of which failed before. Still open: the gate checking which commit an
+installed build came from (the `BUILD_MARKER` half).
+
 ## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
 
 **Part of the enforcement work (index, step 2).**

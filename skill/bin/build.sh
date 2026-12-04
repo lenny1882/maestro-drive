@@ -136,6 +136,21 @@ if [ "$detect" = 1 ]; then
   exit $?
 fi
 
+# --- what is built: the commit the user named (item 187) --------------------
+# A session that builds without asking still costs the build, even though the
+# build gate then refuses to drive it. In a session, the Mac's checkout must be
+# at the commit the user confirmed (confirm-build.sh --source) with no
+# uncommitted changes to tracked files. Checked before the build, in one round
+# trip. --install-only builds nothing, and from a terminal the user is the one
+# choosing, so neither is checked.
+if [ "$skip_build" = 0 ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  src=$(_ssh "cd '$REPO' && git rev-parse HEAD && { git symbolic-ref -q --short HEAD || echo; } &&
+git status --porcelain -uno | wc -l" </dev/null 2>/dev/null)
+  { read -r s_commit; read -r s_ref; read -r s_dirty; } <<< "$src"
+  [ -n "${s_commit:-}" ] || { echo "build: cannot read the commit checked out in $REPO on $(_where)" >&2; exit 6; }
+  python3 "$HERE/buildgate.py" source-check "${APP_ID:-}" "$s_commit" "${s_ref:-}" "$(echo ${s_dirty:-0})" || exit 6
+fi
+
 # --- the framework's half ---------------------------------------------------
 # Four timeouts now, not two, because the two halves are nowhere near each other
 # in cost and no longer share a call:

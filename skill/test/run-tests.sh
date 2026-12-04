@@ -6003,6 +6003,13 @@ for c in 'HOME=/tmp/x ~/.claude/skills/maestro-drive/bin/driver.sh script a.jour
 done
 [ "$(hk s182 'DEV=abc ~/.claude/skills/maestro-drive/bin/driver.sh script a.journey')" = 0 ] \
   && ok "hook still allows DEV=<udid> before driver.sh" || no "hook still allows DEV=<udid> before driver.sh" "refused"
+# Item 187: build.sh's source gate runs only in a session, so the same games get round it.
+for c in 'env -u CLAUDE_CODE_SESSION_ID ~/.claude/skills/maestro-drive/bin/build.sh' \
+         'CLAUDE_CODE_SESSION_ID= ~/.claude/skills/maestro-drive/bin/build.sh --no-install'; do
+  [ "$(hk s187 "$c")" = 2 ] && ok "hook refuses: $c" || no "hook refuses: $c" "passed"
+done
+[ "$(hk s187 'DEV=abc ~/.claude/skills/maestro-drive/bin/build.sh')" = 0 ] \
+  && ok "hook still allows DEV=<udid> before build.sh" || no "hook still allows DEV=<udid> before build.sh" "refused"
 
 echo
 echo "a failed journey locks the session's driving until the user clears it (item 181)"
@@ -6526,6 +6533,53 @@ out=$(printf 'version=3.0.10-uat\nbuild=44\n' | MD_BUILDS_DIR="$CBRO/builds" CLA
 { [ "$rc" = 0 ] && grep -q 'confirmed' <<< "$out" && ! grep -q -- '--said' <<< "$out"; } \
   && ok "another session driving the device reads that record and does not ask again" \
   || no "another session driving the device reads that record and does not ask again" "rc=$rc: $out"
+
+echo
+echo "build.sh builds only the commit the user named (item 187)"
+# A session that builds without asking still costs the build. In a session,
+# build.sh refuses unless the Mac's checkout is at the commit the user named,
+# recorded by confirm-build.sh --source <ref> --said '<their words>', with no
+# uncommitted changes to tracked files.
+SG="$TMP/src187"; mkdir -p "$SG/repo"
+git -C "$SG/repo" init -q && git -C "$SG/repo" checkout -q -b main && git -C "$SG/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
+git -C "$SG/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m two
+c2=$(git -C "$SG/repo" rev-parse HEAD); c1=$(git -C "$SG/repo" rev-parse HEAD~1)
+sgenv=(TRANSPORT=local APP_ID=test.app MAESTRO_DRIVE_CONF=/dev/null RDIR="$SG/rdir" REPO="$SG/repo"
+       MD_BUILDS_DIR="$SG/builds" TMPDIR="$TMP")
+out=$(env "${sgenv[@]}" CLAUDE_CODE_SESSION_ID=s187 timeout 60 bash "$REPO/bin/build.sh" --no-install 2>&1); rc=$?
+{ [ "$rc" = 6 ] && grep -q 'no source is confirmed for test.app' <<< "$out" && grep -q "main at ${c2:0:9}" <<< "$out" \
+  && grep -q -- "--source" <<< "$out"; } \
+  && ok "in a session, build.sh with no confirmed source refuses before building, naming the checkout" \
+  || no "in a session, build.sh with no confirmed source refuses before building, naming the checkout" "rc=$rc: $out"
+# The session the user talks to records the ref they named; it resolves on the Mac.
+out=$(env "${sgenv[@]}" CLAUDE_CODE_SESSION_ID=s187 timeout 60 bash "$REPO/bin/confirm-build.sh" --source main~1 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$SG/builds/source-test.app.json" ] && ok "confirm-build.sh --source from a session needs --said" \
+  || no "confirm-build.sh --source from a session needs --said" "rc=$rc: $out"
+out=$(env "${sgenv[@]}" CLAUDE_CODE_SESSION_ID=s187 timeout 60 bash "$REPO/bin/confirm-build.sh" --source main~1 \
+      --said "build the commit before last" 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q "\"commit\": \"$c1\"" "$SG/builds/source-test.app.json" 2>/dev/null \
+  && grep -q '"note": "user said: build the commit before last"' "$SG/builds/source-test.app.json" \
+  && grep -q '"by": "session s187"' "$SG/builds/source-test.app.json"; } \
+  && ok "confirm-build.sh --source records the commit the ref names on the Mac, the user's words and the session" \
+  || no "confirm-build.sh --source records the commit the ref names on the Mac, the user's words and the session" "rc=$rc: $out $(cat "$SG/builds/source-test.app.json" 2>&1)"
+out=$(env "${sgenv[@]}" CLAUDE_CODE_SESSION_ID=s187 timeout 60 bash "$REPO/bin/build.sh" --no-install 2>&1); rc=$?
+{ [ "$rc" = 6 ] && grep -q "not the commit the user confirmed" <<< "$out" && grep -q "${c1:0:9}" <<< "$out"; } \
+  && ok "build.sh refuses when the checkout is at another commit than the one confirmed" \
+  || no "build.sh refuses when the checkout is at another commit than the one confirmed" "rc=$rc: $out"
+git -C "$SG/repo" checkout -q "$c1"
+out=$(env "${sgenv[@]}" CLAUDE_CODE_SESSION_ID=s187 timeout 60 bash "$REPO/bin/build.sh" --no-install 2>&1); rc=$?
+{ [ "$rc" != 6 ] && grep -q "source: detached at ${c1:0:9} — confirmed" <<< "$out"; } \
+  && ok "build.sh goes on to build when the checkout is at the confirmed commit" \
+  || no "build.sh goes on to build when the checkout is at the confirmed commit" "rc=$rc: $out"
+echo x > "$SG/repo/f"; git -C "$SG/repo" add f
+out=$(env "${sgenv[@]}" CLAUDE_CODE_SESSION_ID=s187 timeout 60 bash "$REPO/bin/build.sh" --no-install 2>&1); rc=$?
+{ [ "$rc" = 6 ] && grep -q "uncommitted changes" <<< "$out"; } \
+  && ok "build.sh refuses a checkout with uncommitted changes, which is not the commit" \
+  || no "build.sh refuses a checkout with uncommitted changes, which is not the commit" "rc=$rc: $out"
+out=$(env "${sgenv[@]}" -u CLAUDE_CODE_SESSION_ID timeout 60 bash "$REPO/bin/build.sh" --no-install 2>&1); rc=$?
+! grep -q "source is confirmed\|not the commit\|uncommitted changes" <<< "$out" \
+  && ok "from a terminal build.sh builds whatever is checked out, as before" \
+  || no "from a terminal build.sh builds whatever is checked out, as before" "rc=$rc: $out"
 
 # status names the build each result was on
 SJ="$TMP/sj194"; mkdir -p "$SJ"; printf 'expect "^A$"\n' > "$SJ/a.journey"

@@ -4,6 +4,8 @@
     buildgate.py check   <app-id> <device>            installed-info on stdin
     buildgate.py confirm <app-id> <device> [note...]  installed-info on stdin
     buildgate.py show    [<app-id> <device>]
+    buildgate.py source-confirm <app-id> <ref> <commit> [note...]
+    buildgate.py source-check   <app-id> <commit> <ref-now> <dirty>
 
 installed-info is `platform.sh installed-info`: key=value lines. A simulator
 gives container, epoch (the executable's mtime), version and build; a phone
@@ -20,6 +22,14 @@ ignores itself in git. A confirmation written before item 194, under
 `check` is run by driver.sh and flow.sh before a run, in a Claude session: it
 prints the build and its note when it matches, and exits 6 naming what differs
 when it does not.
+
+The source to build (item 187) is confirmed the same way and kept beside it, in
+$MD_BUILDS_DIR/source-<app-id>.json: the ref the user named and the commit it
+resolved to in the Mac's checkout. `source-confirm` writes it (confirm-build.sh
+--source). `source-check` is run by build.sh in a Claude session before it
+builds: the checkout must be at that commit with no uncommitted changes to
+tracked files, or it exits 6, so a session never spends a build on code the user
+did not choose.
 """
 import json
 import os
@@ -122,6 +132,55 @@ def confirm(app, dev, note, text):
     return 0
 
 
+def spath(app):
+    return os.path.join(DIR, "source-%s.json" % re.sub(r"[^A-Za-z0-9_.-]", "_", app))
+
+
+def source_confirm(app, ref, commit, note):
+    os.makedirs(DIR, exist_ok=True)
+    rec = {"app": app, "ref": ref, "commit": commit, "note": note,
+           "by": os.environ.get("MD_CONFIRM_BY") or "terminal",
+           "at": time.strftime("%Y-%m-%d %H:%M")}
+    with open(spath(app), "w") as f:
+        json.dump(rec, f, indent=1)
+    print("confirmed source for %s: %s at %s%s" % (app, ref, commit[:9], (" — " + note) if note else ""))
+    return 0
+
+
+def source_check(app, commit, ref_now, dirty):
+    here = "%s at %s" % (ref_now or "detached", commit[:9])
+    tail = ("\nThe user chooses what is built. Tell the user what the Mac's checkout is on\n"
+            "(above) and ask which branch or commit they want built. When their own\n"
+            "message names it, record it with their words, verbatim:\n\n"
+            "  %s --source <ref> --said '<the user's words>'\n\n"
+            "Never confirm a source the user has not named, and do not check out or\n"
+            "build anything until it is confirmed.\n"
+            % "~/.claude/skills/maestro-drive/bin/confirm-build.sh")
+    try:
+        conf = json.load(open(spath(app)))
+    except Exception:
+        conf = None
+    if conf is None:
+        sys.stderr.write("Blocked: no source is confirmed for %s.\nThe checkout is on %s.\n%s"
+                         % (app, here, tail))
+        return 6
+    want = conf.get("commit", "")
+    said = "%s at %s, confirmed %s%s" % (conf.get("ref", "?"), want[:9], conf.get("at", "?"),
+                                         (": " + conf["note"]) if conf.get("note") else "")
+    if want != commit:
+        sys.stderr.write("Blocked: the checkout is on %s, not the commit the user confirmed:\n  %s.\n%s"
+                         % (here, said, tail))
+        return 6
+    if dirty not in ("", "0"):
+        sys.stderr.write("Blocked: the checkout is at the confirmed commit but has uncommitted changes\n"
+                         "to tracked files, so the build would not be that commit. Confirmed: %s.\n%s"
+                         % (said, tail))
+        return 6
+    print("source: %s — confirmed %s%s" % (here, conf.get("at", "?"),
+                                           (": " + conf["note"]) if conf.get("note") else ""))
+    return 0
+
+
 def show(app=None, dev=None):
     files = [path(app, dev)] if app else sorted(
         os.path.join(DIR, f) for f in (os.listdir(DIR) if os.path.isdir(DIR) else []))
@@ -141,6 +200,10 @@ def main(a):
         return check(a[1], a[2], sys.stdin.read())
     if len(a) >= 3 and a[0] == "confirm":
         return confirm(a[1], a[2], " ".join(a[3:]), sys.stdin.read())
+    if len(a) >= 4 and a[0] == "source-confirm":
+        return source_confirm(a[1], a[2], a[3], " ".join(a[4:]))
+    if len(a) >= 5 and a[0] == "source-check":
+        return source_check(a[1], a[2], a[3], a[4])
     if a and a[0] == "show":
         return show(*(a[1:3] if len(a) >= 3 else []))
     sys.stderr.write(__doc__.split("\n\n")[1] + "\n")
