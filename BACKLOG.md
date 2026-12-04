@@ -951,7 +951,7 @@ on `/tmp/maestro-mac/ports.map`.
 - **Local and bridge transports** call the same dispatcher on this machine, so the suite runs every
   verb under `TRANSPORT=local`.
 
-**Built, 4 Dec 2026; checked live on the Mac the same day, except a journey and the read-deny.**
+**Built, 4 Dec 2026; checked live on the Mac the same day, except a journey.**
 - `skill/remote/dispatch.sh` is the forced command. A request is `md1 <version> <context> <verb>
   <arg>...`, each value "a" plus its base64; anything else exits 64, runs nothing, and is logged in
   `~/.maestro-drive/dispatch.log`. Exit 3 means the version's code is not on the Mac.
@@ -979,9 +979,11 @@ on `/tmp/maestro-mac/ports.map`.
   from the ssh config; every verb with no arguments failed on the Mac's bash 3.2 (`args[@]: unbound
   variable`); and `wall-start` held the ssh channel to its 180 s timeout, because the subshell forked
   around `nohup` kept its stdout (now 9 s; `relay-start` had the same fault).
-- **Still to run:** a journey (the simulator has the dev build, the conf names uat, so the build gate
-  blocks until the user names a build), and the sandbox read-deny on `~/.ssh/mac_rc`, which the user
-  adds to `~/.claude/settings.json`; after a restart, a read of the key from the sandbox fails.
+- **The read-deny is in force:** `sandbox.filesystem.denyRead` and `Read(~/.ssh/mac_rc)` in
+  `~/.claude/settings.json` put the key in the sandbox's read-deny list in the running session, with no
+  restart, and the session key still reached the Mac (`ping`, `drivers.sh list`).
+- **Still to run:** a journey. The simulator has the dev build and the conf names uat, so the build
+  gate blocks until the user names a build.
 
 ## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
 
