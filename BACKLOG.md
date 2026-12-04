@@ -951,7 +951,7 @@ on `/tmp/maestro-mac/ports.map`.
 - **Local and bridge transports** call the same dispatcher on this machine, so the suite runs every
   verb under `TRANSPORT=local`.
 
-**Built, 4 Dec 2026; the live check on the Mac is still to run.**
+**Built, 4 Dec 2026; checked live on the Mac the same day, except a journey and the read-deny.**
 - `skill/remote/dispatch.sh` is the forced command. A request is `md1 <version> <context> <verb>
   <arg>...`, each value "a" plus its base64; anything else exits 64, runs nothing, and is logged in
   `~/.maestro-drive/dispatch.log`. Exit 3 means the version's code is not on the Mac.
@@ -972,9 +972,16 @@ on `/tmp/maestro-mac/ports.map`.
   refused, release install on exit 3, the dev message, every verb used or documented, no raw ssh left
   in `bin/`, `mac.sh`, the client's key options, and the stdin linter now catching `_mac` in a piped
   loop.
-- **To run on the Mac:** `install.sh --setup` and `install.sh --dev` by the user, the read-deny on
-  `~/.ssh/mac_rc` (setup.md § 2), then `drivers.sh up`, a journey and `wall.sh start` through the
-  session key, and the session key refused `id`.
+- **Live, through the session key alone** (`-F /dev/null`, so the ssh config's `IdentityFile` is never
+  offered): refused `id` with exit 64; ran `ping`, `label-rows`, `drivers.sh list` and `up`,
+  `driver.sh app`, `tree` and `shot`, `shot.sh`, `installed-info`, and `wall.sh start`, `status` and
+  `stop`. Three faults found and fixed there: the first `--setup` check ran `id` through the user's key
+  from the ssh config; every verb with no arguments failed on the Mac's bash 3.2 (`args[@]: unbound
+  variable`); and `wall-start` held the ssh channel to its 180 s timeout, because the subshell forked
+  around `nohup` kept its stdout (now 9 s; `relay-start` had the same fault).
+- **Still to run:** a journey (the simulator has the dev build, the conf names uat, so the build gate
+  blocks until the user names a build), and the sandbox read-deny on `~/.ssh/mac_rc`, which the user
+  adds to `~/.claude/settings.json`; after a restart, a read of the key from the sandbox fails.
 
 ## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
 
