@@ -23,7 +23,6 @@
 - **160.** No iOS simulator has been driven on the machine running the skill.
 - **161.** `uninstall` on `runners/ios-device` has never been measured.
 - **162.** Phase C of `wizard.sh` has not applied a new static address.
-- **163.** Building and signing the phone driver from source is manual, so a flat phone crashes the prebuilt one.
 - **164.** Maestro 2.12.1 lists no phone, confirmed on a second phone and iOS 26.5.2.
 - **165.** Three phone states get a generic message or none: flat, landscape, untrusted certificate.
 - **183.** Any session can run any shell command on the Mac.
@@ -41,7 +40,7 @@ in). In order of work:
    **193** runs every existing journey once to fill its record.
    **192** (done) put `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
-   **178** (done), **179** (done), **166** (done), **143**, **163**, **165** (done).
+   **178** (done), **179** (done), **166** (done), **143**, **163** (done), **165** (done).
 4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done; its tool list
    moved into the runner modules by **189**, done), **182** (build gate, done; Android fixed by **190**,
    done), **187** (build.sh and commit check, done).
@@ -890,39 +889,6 @@ never went true. The false path is measured asleep and awake.
 **Why.** Applying one is the part that changes the network.
 
 **To do.** Run it on a setup where the address really changes.
-
-## 163. Building and signing the phone driver from source is manual, so a flat phone crashes the prebuilt one — **OPEN, raised 11 Nov 2026**
-
-**Part of the enforcement work (index, step 3).**
-
-**What.** Item 50 made `deviceup.sh` pick the driver built from source whenever a signed one exists, and that
-driver survives a phone lying flat. Making one is still two hand steps (`reference/setup.md` step 3):
-`runners/ios-device/driver/build.sh`, then `driver/sign.sh '<identity>' <profile> <build-dir>` typed into
-Terminal on the Mac. With no signed build, `deviceup.sh` falls back to the prebuilt driver with a one-line note,
-and every touch on a flat phone kills it until the phone is stood upright.
-
-**Why.** Signing was left manual because codesign fails over SSH (`errSecInternalComponent`). The skill already
-gets round that for app builds: `runners/flutter/build.sh:269` hands the job to the Mac's GUI Terminal with
-`osascript … do script` and polls a log, with no password. Both of `sign.sh`'s arguments can be found too:
-`security find-identity -v -p codesigning` with the login keychain named, and the wildcard profile in either
-profile folder `physical-device.md` §1 lists.
-
-**To do.** A subcommand that builds the driver for the installed Maestro version and signs it through the GUI
-Terminal, finding the identity and profile itself and refusing by name when either is missing. Run only when
-asked, like `bin/build.sh`. When `deviceup.sh` falls back to the prebuilt driver, its note names that subcommand.
-Offline tests in `run-tests.sh` for the identity and profile lookup; measure it on the flat XS Max.
-
-**4 Dec 2026: done in code and run on the Mac; the flat-phone measurement is open.** `bin/device.sh driver-build
-[<udid>]` pushes the driver scripts and runs `runners/ios-device/driver/make.sh` on the Mac: `signing.py` picks a
-valid identity, by SHA-1, whose certificate is in a wildcard development profile that lists the phone and has
-not expired, from both profile folders, and refuses by name saying why each profile does not qualify; `build.sh`
-builds for the installed Maestro over ssh; `sign.sh` runs in a Terminal window in the GUI session (`osascript …
-do script`) and the step waits on its log, saying after 15 s that a keychain dialog on the Mac's screen may be
-waiting. `deviceup.sh`'s notes name `device.sh driver-build`. Five offline tests, which failed before. Run on
-`oi-jamesl-mac` for hz's iPhone 11: identity "Apple Development: John Benson", profile
-`06fc4a0a-…mobileprovision`, built for 2.12.1 and both apps signed with no dialog; the next `device.sh up` ran
-that build (`build-2.12.1/…xctestrun`), up on 22187 once the phone's passcode prompt was answered. Still open:
-taps on the phone lying flat with this build, which needs the build gate's confirmation to drive.
 
 ## 177. `_push` before any `_ssh` sends all three host aliases to `scp` — **OPEN, raised 12 Nov 2026**
 

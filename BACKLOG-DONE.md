@@ -3678,6 +3678,41 @@ re-proposing any of them.
 
 ---
 
+## 163. Building and signing the phone driver from source is manual, so a flat phone crashes the prebuilt one — **DONE, 4 Dec 2026**
+
+**Part of the enforcement work (index, step 3).**
+
+**What.** Item 50 made `deviceup.sh` pick the driver built from source whenever a signed one exists, and that
+driver survives a phone lying flat. Making one is still two hand steps (`reference/setup.md` step 3):
+`runners/ios-device/driver/build.sh`, then `driver/sign.sh '<identity>' <profile> <build-dir>` typed into
+Terminal on the Mac. With no signed build, `deviceup.sh` falls back to the prebuilt driver with a one-line note,
+and every touch on a flat phone kills it until the phone is stood upright.
+
+**Why.** Signing was left manual because codesign fails over SSH (`errSecInternalComponent`). The skill already
+gets round that for app builds: `runners/flutter/build.sh:269` hands the job to the Mac's GUI Terminal with
+`osascript … do script` and polls a log, with no password. Both of `sign.sh`'s arguments can be found too:
+`security find-identity -v -p codesigning` with the login keychain named, and the wildcard profile in either
+profile folder `physical-device.md` §1 lists.
+
+**To do.** A subcommand that builds the driver for the installed Maestro version and signs it through the GUI
+Terminal, finding the identity and profile itself and refusing by name when either is missing. Run only when
+asked, like `bin/build.sh`. When `deviceup.sh` falls back to the prebuilt driver, its note names that subcommand.
+Offline tests in `run-tests.sh` for the identity and profile lookup; measure it on the flat XS Max.
+
+**4 Dec 2026: done in code and run on the Mac; the flat-phone measurement is open.** `bin/device.sh driver-build
+[<udid>]` pushes the driver scripts and runs `runners/ios-device/driver/make.sh` on the Mac: `signing.py` picks a
+valid identity, by SHA-1, whose certificate is in a wildcard development profile that lists the phone and has
+not expired, from both profile folders, and refuses by name saying why each profile does not qualify; `build.sh`
+builds for the installed Maestro over ssh; `sign.sh` runs in a Terminal window in the GUI session (`osascript …
+do script`) and the step waits on its log, saying after 15 s that a keychain dialog on the Mac's screen may be
+waiting. `deviceup.sh`'s notes name `device.sh driver-build`. Five offline tests, which failed before. Run on
+`oi-jamesl-mac` for hz's iPhone 11: identity "Apple Development: John Benson", profile
+`06fc4a0a-…mobileprovision`, built for 2.12.1 and both apps signed with no dialog; the next `device.sh up` ran
+that build (`build-2.12.1/…xctestrun`), up on 22187 once the phone's passcode prompt was answered. The same
+day, with the phone lying face-up on a flat surface (the user's report), that build carried the whole sign-in
+(`00-login-keypad`, `01-device-setup`, `02-search` as drafts: about 25 taps, typing and swipes) and the item 166
+check with no crash; the prebuilt driver dies on the first touch in that position.
+
 ## 164. Maestro 2.12.1 lists no phone, confirmed on a second phone and iOS 26.5.2 — **DONE**
 
 **What.** Reported from `hugoboss-flutter-runner` on 11 Nov 2026: Mac `oi-jamesl-mac`, iPhone 11 Pro
