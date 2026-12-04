@@ -659,6 +659,38 @@ _labels_reclaim() {  # _labels_reclaim [<platform.sh>]
   return 0
 }
 
+# A session's claims end with the session (item 197). device.sh up records each
+# phone forwarder it starts in $RDIR/claims/<session>, keyed like the rig's
+# ledger, and the SessionEnd hook runs `drivers.sh release`, which calls
+# _claims_release: every label whose by= is this session's is removed, and every
+# recorded forwarder is stopped with the ios-device module's driver-down, unless
+# its device now carries another session's label (that session brought up its
+# own). One round trip. Never fails its caller.
+_claims_file() { echo "$RDIR/claims/$(_label_by | tr -c 'A-Za-z0-9._-' '_')"; }
+
+_claim_forwarder() {  # _claim_forwarder <udid>
+  _ssh "mkdir -p '$RDIR/claims'; grep -qx '$1' '$(_claims_file)' 2>/dev/null || echo '$1' >> '$(_claims_file)'" \
+    </dev/null >/dev/null 2>&1 || true
+}
+
+_claims_release() {
+  local mine; mine=$(_label_by)
+  _ssh "cd '$RDIR/labels' 2>/dev/null && for L in *; do
+  [ -f \"\$L\" ] && grep -qxF 'by=$mine' \"\$L\" && rm -f \"\$L\" && echo \"released \$L: label cleared\"
+done
+C='$(_claims_file)'; [ -f \"\$C\" ] || exit 0
+for U in \$(cat \"\$C\"); do
+  L='$RDIR/labels/'\$U
+  if [ -s \"\$L\" ] && ! grep -qxF 'by=$mine' \"\$L\"; then
+    echo \"released \$U: forwarder left up, the device is another session's now\"; continue
+  fi
+  sh '$RMODS/ios-device/platform.sh' driver-down \"\$U\" >/dev/null 2>&1
+  echo \"released \$U: forwarder stopped\"
+done
+rm -f \"\$C\"" </dev/null 2>/dev/null
+  return 0
+}
+
 # Name the device's tile on the wall. Two rules, and the second is item 67.
 #
 # 1. A name set by hand is never overwritten. `bin/wall.sh label` is explicit

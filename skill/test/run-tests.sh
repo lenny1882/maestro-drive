@@ -5757,7 +5757,7 @@ LIB_API_1="_java_env _mac_load _host_candidates _probe_host _pick_host _ssh_alia
 _bridge_id _bridge_send _ssh _where _urlhost _driver_base _push _pull _label_by _label_guard
 _macip _no_phone _dev _driver_own _driver_disown _driver_owned _driver_scan _driver_map
 _ports_read _ports_remember _ports_forget _dport_for _driver_gone_note _driver_bind
-_labels_reclaim"
+_labels_reclaim _label_wait _claim_forwarder _claims_release"
 lv=$(sed -n 's/^MAESTRO_DRIVE_LIB_VERSION=\([0-9][0-9]*\)$/\1/p' "$REPO/bin/lib.sh")
 [ -n "$lv" ] && ok "lib.sh sets MAESTRO_DRIVE_LIB_VERSION to a plain integer ($lv)" \
   || no "lib.sh sets MAESTRO_DRIVE_LIB_VERSION to a plain integer" "no such line"
@@ -5959,6 +5959,38 @@ if [ "$(date -d '2 minutes ago' +%Y-%m-%d)" = "$(date +%Y-%m-%d)" ]; then
 else
   ok "reclaim tests skipped: two minutes ago was yesterday"
 fi
+
+# Item 197 part 1: a session's claims end with it. The SessionEnd hook runs
+# `drivers.sh release`, which clears the labels this session wrote and stops the
+# phone forwarders device.sh up recorded for it, except on a device another
+# session has labelled since.
+rm -f "$RC/labels/"* "$RC/down"
+P1=BBBB0000-1111-2222-3333-444444444444; P2=CCCC0000-1111-2222-3333-444444444444
+printf 'name=a\ngroup=g\nby=blue \xc2\xb7 aaaaaaa\n' > "$RC/labels/$P1"
+printf 'name=b\ngroup=g\nby=cyan \xc2\xb7 776bb15\n' > "$RC/labels/$P2"
+printf 'name=c\ngroup=g\nby=blue \xc2\xb7 aaaaaaa\n' > "$RC/labels/$RCU"
+mkdir -p "$RC/claims"; printf '%s\n%s\n' "$P1" "$P2" > "$RC/claims/blue____aaaaaaa"
+out=$(env "${rcenv[@]}" timeout 60 bash "$REPO/bin/drivers.sh" release 2>&1); rc=$?
+{ [ "$rc" = 0 ] && [ ! -e "$RC/labels/$P1" ] && [ ! -e "$RC/labels/$RCU" ] && [ -e "$RC/labels/$P2" ]; } \
+  && ok "drivers.sh release clears this session's labels and no other's" \
+  || no "drivers.sh release clears this session's labels and no other's" "rc=$rc labels=$(ls "$RC/labels" | tr '\n' ' '): $out"
+{ grep -qx "$P1" "$RC/down" 2>/dev/null && ! grep -qx "$P2" "$RC/down" && [ ! -e "$RC/claims/blue____aaaaaaa" ]; } \
+  && ok "and stops the forwarders it started, except on a device another session has labelled since" \
+  || no "and stops the forwarders it started, except on a device another session has labelled since" "down=$(cat "$RC/down" 2>/dev/null | tr '\n' ' ') claims=$(ls "$RC/claims")"
+out=$(env "${rcenv[@]}" timeout 60 bash "$REPO/bin/drivers.sh" release 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "drivers.sh release with nothing held does nothing and succeeds" \
+  || no "drivers.sh release with nothing held does nothing and succeeds" "rc=$rc: $out"
+_up=$(sed -n '/^  up)/,/^    ;;/p' "$REPO/bin/device.sh")
+r=$(printf '%s\n' "$_up" | grep -n '_register "$udid" "$port"' | cut -d: -f1)
+c=$(printf '%s\n' "$_up" | grep -n '_claim_forwarder "$udid"' | cut -d: -f1)
+{ [ -n "$c" ] && [ -n "$r" ] && [ "$c" -gt "$r" ]; } \
+  && ok "device.sh up records the forwarder it started as this session's" \
+  || no "device.sh up records the forwarder it started as this session's" "register at ${r:-none}, claim at ${c:-none}"
+rl=$(grep -n 'DRIVERS" release' "$REPO/hooks/rig-down-on-end.sh" | head -1 | cut -d: -f1)
+dl=$(grep -n 'DRIVERS" rig down' "$REPO/hooks/rig-down-on-end.sh" | head -1 | cut -d: -f1)
+{ [ -n "$rl" ] && [ -n "$dl" ] && [ "$rl" -lt "$dl" ]; } \
+  && ok "the SessionEnd hook releases this session's claims, before the rig and the bridge go" \
+  || no "the SessionEnd hook releases this session's claims, before the rig and the bridge go" "release at ${rl:-none}, rig down at ${dl:-none}"
 
 echo
 echo "the hook refuses changing what the build gate reads (item 182)"

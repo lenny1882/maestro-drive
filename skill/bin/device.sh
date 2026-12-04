@@ -103,6 +103,7 @@ case "${1:-list}" in
     TMO=${TMO:-180} _ssh "RDIR='$RDIR' sh '$PL' driver-up '$udid' '$port'"; rc=$?
     [ "$rc" -eq 0 ] || { echo "device: bring-up failed — not registered." >&2; exit "$rc"; }
     _register "$udid" "$port"
+    _claim_forwarder "$udid"   # stopped by the SessionEnd hook's release (item 197)
     _label_default "$udid" "$live"
     echo "registered $udid on port $port"
     echo "drive it:  DEV=$udid $HERE/driver.sh nodes"

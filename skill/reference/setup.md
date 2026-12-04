@@ -364,7 +364,10 @@ session id around `driver.sh`, which is what the gate reads.
 ### `rig-down-on-end.sh` — SessionEnd
 
 Takes down the simulators **this session booted** when the session ends, and
-nothing else. Without it, every ending that is not a tidy one leaves a simulator
+before that runs `drivers.sh release`: the labels this session wrote are cleared,
+and the phone forwarders `device.sh up` recorded for it in `$RDIR/claims/` are
+stopped, except on a phone another session has labelled since (BACKLOG item 197).
+Nothing else. Without it, every ending that is not a tidy one leaves a simulator
 booted, its driver running and its name on the wall, and the next session
 cannot tell that name from one somebody set by hand and inherits it (BACKLOG
 item 67). A label whose session is not running here, with no driver in use, and

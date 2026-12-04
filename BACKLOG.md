@@ -1068,3 +1068,10 @@ device or `wall.sh wait <udid> 300`; "tell the user" and "Do not take it" are go
 `LABEL_WAIT_POLL` seconds (30), returns 0 when the device is free and 1 at the bound with the holder named.
 Five tests, four of which failed before. `SKILL.md` says a refusal is not a question for the user. Parts 1 and
 4 are open.
+
+**4 Dec 2026: part 1 done.** `device.sh up` records each phone forwarder it starts in `$RDIR/claims/<session>`
+(`_claim_forwarder`, keyed like the rig's ledger). `drivers.sh release` (`_claims_release`) removes every label
+whose `by=` is this session's and stops each recorded forwarder with the ios-device module's `driver-down`, except
+on a phone another session has labelled since; then it removes the claims file. The existing SessionEnd hook,
+`rig-down-on-end.sh`, runs it before `rig down` and the bridge stop, so no new hook is registered. Five tests,
+all of which failed before. Part 4 is open.

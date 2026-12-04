@@ -327,7 +327,10 @@ to somebody and is left alone — a teardown that takes a peer's simulator with 
 is worse than one that leaves something behind. **Run it when the driving is
 finished.** The `SessionEnd` hook in `hooks/rig-down-on-end.sh`, which
 `install.sh` registers, covers the endings that are not tidy ones — but it takes
-down only what this session booted, so it is a backstop, not a substitute.
+down only what this session booted, so it is a backstop, not a substitute. Before
+that it runs `drivers.sh release`: every label this session wrote is cleared and
+every phone forwarder `device.sh up` started for it is stopped, unless another
+session has labelled that phone since (BACKLOG item 197).
 
 For a single device, or to add one to what is already running:
 

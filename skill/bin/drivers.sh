@@ -473,6 +473,9 @@ case "${1:-list}" in
     _ssh "rm -f '$RDIR/labels/$u'" >/dev/null 2>&1 || true
     echo "stopped the driver for $u"
     ;;
+  release)
+    # The SessionEnd hook's: this session's labels and phone forwarders (item 197).
+    _claims_release ;;
   down-all)
     _ssh "pkill -f 'maestro-driver-iosUITests-Runner' 2>/dev/null
           pkill -f 'test-without-building' 2>/dev/null; true" >/dev/null
@@ -481,5 +484,5 @@ case "${1:-list}" in
     _ssh "rm -rf '$RDIR/labels'" >/dev/null 2>&1 || true
     echo "stopped every driver on $(_where)"
     ;;
-  *) echo "usage: drivers.sh [list|up [udid]|down <udid>|down-all|rig [up|down|status]|ports [list|adopt|forget [udid]]]" >&2; exit 2 ;;
+  *) echo "usage: drivers.sh [list|up [udid]|down <udid>|down-all|release|rig [up|down|status]|ports [list|adopt|forget [udid]]]" >&2; exit 2 ;;
 esac

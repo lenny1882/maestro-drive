@@ -60,7 +60,10 @@ BRIDGE_MCP="$HERE/../bin/bridge-mcp.py"
 BRIDGE_OWNER=
 [ -r "$BRIDGE_MCP" ] && command -v python3 >/dev/null 2>&1 &&
   BRIDGE_OWNER=$(timeout 10 python3 "$BRIDGE_MCP" --owner 2>/dev/null)
+# `release` first (item 197): this session's labels and the phone forwarders
+# device.sh up started for it, so no device is held by a session that has ended.
 (
+  bash "$DRIVERS" release
   bash "$DRIVERS" rig down
   [ -n "$BRIDGE_OWNER" ] &&
     python3 "$BRIDGE_MCP" --stop --owner "$BRIDGE_OWNER"
