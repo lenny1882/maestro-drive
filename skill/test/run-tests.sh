@@ -7153,5 +7153,17 @@ out=$(TRANSPORT=local RDIR="$FM/rd" bash "$REPO/bin/mac.sh" ping 2>&1); rc=$?
 bad=$(grep -nE '"\$\{[A-Za-z_]+\[@\]\}"' "$REPO"/remote/*.sh | grep -vE '\$\{([A-Za-z_]+)\[@\]\+"\$\{\1\[@\]\}"\}')
 [ -z "$bad" ] && ok "no bare array expansion in the Mac-side code (bash 3.2 under set -u)" \
   || no "no bare array expansion in the Mac-side code (bash 3.2 under set -u)" "$bad"
+# A server a verb leaves running holds none of the ssh channel: stdin from
+# /dev/null and output to a file, or the verb's ssh call never returns (seen
+# live: wall-start hung until its 180 s timeout).
+# $( ) waits for every process holding its pipe, as ssh waits on the channel.
+HG="$TMP/hang183"; mkdir -p "$HG/stub" "$HG/rd"; printf '#!/bin/sh\nsleep 20\n' > "$HG/stub/python3"; printf '#!/bin/sh\nexit 0\n' > "$HG/stub/lsof"; chmod +x "$HG/stub/python3" "$HG/stub/lsof"
+t0=$(date +%s); out=$(PATH="$HG/stub:$PATH" RDIR="$HG/rd" timeout 15 bash "$REPO/remote/verbs.sh" wall-start 9991 127.0.0.1 ios); rc=$?; t=$(( $(date +%s) - t0 ))
+[ "$rc" = 0 ] && [ "$t" -lt 12 ] && ok "wall-start returns while the wall runs on (${t}s)" || no "wall-start returns while the wall runs on" "rc=$rc after ${t}s"
+t0=$(date +%s); out=$(PATH="$HG/stub:$PATH" RDIR="$HG/rd" timeout 15 bash "$REPO/remote/verbs.sh" relay-start 9992 1 r.log); t=$(( $(date +%s) - t0 ))
+[ "$t" -lt 12 ] && ok "relay-start returns while the relay runs on (${t}s)" || no "relay-start returns while the relay runs on" "after ${t}s"
+pkill -f "$HG/stub/python3" 2>/dev/null
+bad=$(grep -n 'nohup' "$REPO/remote/verbs.sh" | grep -v '^[0-9]*: *#' | grep -v 'exec nohup .*) < /dev/null > [^&]* 2>&1 &$')
+[ -z "$bad" ] && ok "every server a verb starts is a redirected group" || no "every server a verb starts is a redirected group" "$bad"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

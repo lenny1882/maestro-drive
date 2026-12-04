@@ -223,7 +223,9 @@ case "$verb" in
     lsof -nP -iTCP:"$2" -sTCP:LISTEN >/dev/null 2>&1 || { echo "nothing listening on $2" >&2; exit 4; }
     pkill -f "relay.py $1 " 2>/dev/null
     lg=/dev/null; [ $# -ge 3 ] && lg="$RDIR/$3"
-    cd "$RDIR" && nohup python3 "$RHELP/relay.py" "$1" "$2" > "$lg" 2>&1 &
+    # The whole group is redirected, not just python: the forked subshell would
+    # otherwise hold the ssh channel open and the verb would never return.
+    ( cd "$RDIR" && exec nohup python3 "$RHELP/relay.py" "$1" "$2" ) < /dev/null > "$lg" 2>&1 &
     sleep 1
     lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1 && echo 'relay up' || echo 'relay FAILED'
     [ $# -ge 3 ] && cat "$RDIR/$3"; true ;;
@@ -240,7 +242,7 @@ case "$verb" in
     _port "$1"; case "$2" in 127.0.0.1|0.0.0.0) ;; *) _bad "not a bind address: $2" ;; esac
     _mod "$3"
     pkill -f "wall.py $1" 2>/dev/null; sleep 1
-    cd "$RDIR" && PLATFORM=$3 nohup python3 "$RHELP/wall.py" "$1" "$2" > wall.log 2>&1 &
+    ( cd "$RDIR" && PLATFORM=$3 exec nohup python3 "$RHELP/wall.py" "$1" "$2" ) < /dev/null > "$RDIR/wall.log" 2>&1 &
     sleep 6
     tail -n 20 "$RDIR/wall.log" ;;
   wall-stop)   _port "$1"; pkill -f "wall.py $1" && echo stopped || echo 'not running' ;;
