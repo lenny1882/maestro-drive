@@ -36,9 +36,8 @@ in). In order of work:
    apps whose frames need correcting (Flutter below 3.49). **188** (done) gave it the framework verb. **191** (draft
    journeys, done) lets a session explore a screen no journey covers without each failure locking it;
    **194** (done) replaced the confirmation command with the user naming the build in chat; then
-   **193** runs every existing journey once to fill its record: waits on the user naming the build
-   to test (4 Dec 2026: the simulator has `oneiota.e.hugoboss.runner.dev` 3.0.10-dev (44); the conf
-   names `.runner.uat`, which is not installed).
+   **193** runs every existing journey once to fill its record: 3.0.10-uat (44) from `release/v3.x`
+   is built, installed on the simulator and confirmed (4 Dec 2026), and the sweep is running.
    **192** (done) put `flow.sh`, `maestro test` and the acting MCP tools under the same rules as journeys.
 3. False failures fixed, because under 181 each one stops the session and waits for the user:
    **178** (done), **179** (done), **166** (done), **143** (not reproduced in 15 starts; open until
@@ -967,3 +966,14 @@ result yet: three sweeps ran nothing that counts.
 was refused by the auto-mode classifier, because cyan's ended session still held it. Item 197 (done 4 Dec 2026)
 clears that label and stops its forwarder at the start of any `device.sh` call, once the installed skill is a
 release that carries it.
+
+**4 Dec 2026: the sweep on the simulator, through item 183's session key.** On the user's "test 3.0.10-uat"
+and "release/v3.x", the Mac's checkout was moved by the user from `unit/HBD20-1770-idcloud-search-deeplink-quick`
+(its one uncommitted change stashed as "HBD20-1770 wip before 3.0.10 uat sweep") to `release/v3.x` at
+`b08d57d4` ("Update version to 3.0.10+44"). The source was confirmed with `confirm-build.sh --source
+release/v3.x --said 'release/v3.x'`, `build.sh --flavor uat` built and installed it on the iPhone 16 Pro Max
+simulator (`6EA2EBFE-7483-4422-9E51-A345A74DADEA`), and the installed build, 3.0.10-uat (44), was confirmed
+with `--said 'test 3.0.10-uat'`. `journey.sh sweep` then started from the hugoboss checkout on this machine
+(branch `maestro/journey-sweep-3.0.10`, its `maestro/journeys/sweep.chains`), with `APP_ID=…runner.uat`,
+`DEV` the simulator and the PIN digits from the project's conf, logging to the session's scratchpad. Its
+results are this item's, and its first journey through the session key is item 183's last check.
