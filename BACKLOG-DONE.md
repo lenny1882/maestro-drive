@@ -3255,7 +3255,9 @@ taken without it since 3 Dec. The `PreToolUse` hook for a hand-launched `flutter
 the session key cannot run `flutter` on the Mac. Phones are item 174's, done. The `start.sh` call is
 the hot-reload skill's, outside this repo. 25 tests, 20 of which failed before; the other five (this
 session's own device, a label from a previous day, a stale one, an idle driver, a read) are the cases
-that must still run, and ran before too.
+that must still run, and ran before too. Live on the Mac the same day (code `55d20f6`): on the simulator this session
+labelled (`yellow · abec435`), `drivers.sh up` and `driver.sh shot` ran; `mac.sh platform ios kill` sent
+as another session was refused, exit 65, naming `yellow · abec435` and the label's age.
 
 
 ## 126. Maestro 2.12.1 streams on Xcode 27 without the symlink, and the toolkit still prescribes the symlink — **DONE**
