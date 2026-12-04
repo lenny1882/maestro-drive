@@ -225,6 +225,12 @@ script says `reclaimed <udid>` on stderr. A device left by a session that has
 ended is then free, and `device.sh up` or `drivers.sh up` on it takes nothing
 from anyone.
 
+**A device a live session holds is refused, and the refusal names that
+session.** Use another device, or wait for this one with a bound:
+`wall.sh wait <udid> [seconds]` (300 by default) says what it is waiting for and
+who holds it, returns 0 once the device is free, and 1 at the bound. A refusal
+is not a question for the user.
+
 **2. Check the project is configured.** Every script sources
 `bin/config.sh`, which looks for `.maestro-drive.conf` — `$MAESTRO_DRIVE_CONF`
 first, then from `$PWD` upwards, then `~/`. If it is missing the scripts stop

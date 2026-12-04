@@ -5788,9 +5788,15 @@ printf 'name=com.example.app\ngroup=other\nby=cyan \xc2\xb7 d978fd3\n' > "$LG/la
 printf 'name=com.example.app\ngroup=mine\nby=blue \xc2\xb7 aaaaaaa\n' > "$LG/labels/MINE"
 cp "$LG/labels/PEER" "$LG/labels/OLD"; touch -d '2 days ago' "$LG/labels/OLD"
 out=$(lg PEER); rc=$?
-{ [ "$rc" = 1 ] && grep -q 'cyan · d978fd3' <<< "$out" && grep -q 'Do not take it' <<< "$out" && ! grep -q 'LABEL_GUARD' <<< "$out"; } \
+{ [ "$rc" = 1 ] && grep -q 'cyan · d978fd3' <<< "$out" && ! grep -q 'LABEL_GUARD' <<< "$out"; } \
   && ok "a peer's label from today refuses the launch and names the peer" \
   || no "a peer's label from today refuses the launch and names the peer" "rc=$rc: $out"
+# Item 197: no refusal sends the agent to the user. It names another device or a
+# bounded wait for this one.
+{ ! grep -qi 'tell the user\|do not take it' <<< "$out" && grep -q 'another device' <<< "$out" \
+  && grep -q 'wall.sh wait PEER 300' <<< "$out"; } \
+  && ok "the refusal sends the agent to another device or a bounded wait, not to the user (item 197)" \
+  || no "the refusal sends the agent to another device or a bounded wait, not to the user (item 197)" "$out"
 out=$(lg MINE); rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ] && ok "this session's own label lets it through" \
   || no "this session's own label lets it through" "rc=$rc: $out"
@@ -5875,6 +5881,26 @@ out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/wall.sh" label $LGM mine 2>&1
 { [ "$rc" = 0 ] && grep -q 'by=blue' "$LG/labels/$LGM"; } \
   && ok "wall.sh label still labels an unlabelled device (item 112)" \
   || no "wall.sh label still labels an unlabelled device (item 112)" "rc=$rc: $out"
+
+# Item 197: waiting for a held device is bounded and says what it waits for.
+out=$(env "${lgenv[@]}" LABEL_WAIT_POLL=1 timeout 60 bash "$REPO/bin/wall.sh" wait $LGM 5 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "wall.sh wait on this session's own device returns at once" \
+  || no "wall.sh wait on this session's own device returns at once" "rc=$rc: $out"
+s0=$(date +%s)
+out=$(env "${lgenv[@]}" LABEL_WAIT_POLL=1 timeout 60 bash "$REPO/bin/wall.sh" wait $LGU 3 2>&1); rc=$?
+el=$(( $(date +%s) - s0 ))
+{ [ "$rc" = 1 ] && [ "$el" -lt 30 ] && grep -q "waiting up to 3 s for $LGU, held by cyan" <<< "$out" \
+  && grep -q "still held by cyan" <<< "$out" && ! grep -qi 'tell the user' <<< "$out"; } \
+  && ok "wall.sh wait on a held device gives up at its bound and names the holder" \
+  || no "wall.sh wait on a held device gives up at its bound and names the holder" "rc=$rc after ${el}s: $out"
+( sleep 2; rm -f "$LG/labels/$LGU" ) &
+out=$(env "${lgenv[@]}" LABEL_WAIT_POLL=1 timeout 60 bash "$REPO/bin/wall.sh" wait $LGU 30 2>&1); rc=$?
+wait
+{ [ "$rc" = 0 ] && grep -q "$LGU is free" <<< "$out"; } \
+  && ok "wall.sh wait returns once the holder lets the device go" \
+  || no "wall.sh wait returns once the holder lets the device go" "rc=$rc: $out"
+out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/wall.sh" wait 2>&1); rc=$?
+[ "$rc" = 2 ] && ok "wall.sh wait with no device is a usage error" || no "wall.sh wait with no device is a usage error" "rc=$rc: $out"
 
 echo
 echo "device.sh, drivers.sh and wall.sh reclaim an ended session's claims first (item 197)"

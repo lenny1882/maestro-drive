@@ -1061,3 +1061,10 @@ still names that session, and runs the platform's `driver-down` when the device'
 for `LABEL_STALE_AFTER`. A driver the platform cannot say about keeps the label live, so it is never stopped. It
 says `reclaimed <udid>` on stderr and never fails its caller. `_label_guard` now uses the same two functions. Nine
 tests, four of which failed before. Parts 1, 3 and 4 are open.
+
+**4 Dec 2026: part 3 done.** `_label_guard`'s refusal names the session and why it is live, then offers another
+device or `wall.sh wait <udid> 300`; "tell the user" and "Do not take it" are gone. `wall.sh wait <udid>
+[seconds]` (`_label_wait` in `lib.sh`) says once what it waits for and who holds it, checks every
+`LABEL_WAIT_POLL` seconds (30), returns 0 when the device is free and 1 at the bound with the holder named.
+Five tests, four of which failed before. `SKILL.md` says a refusal is not a question for the user. Parts 1 and
+4 are open.

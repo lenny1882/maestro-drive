@@ -8,6 +8,7 @@
 #
 #   ./bin/wall.sh label [<udid>] <name> [--group <g>]   # name a tile
 #   ./bin/wall.sh unlabel [<udid>]                      # clear it
+#   ./bin/wall.sh wait <udid> [seconds]                 # wait for a peer's device, 300 s at most
 #
 # A name says what is being driven — "Checkout flow, PR 101" — where the tile
 # otherwise says only which handset. The session driving the simulator sets it,
@@ -159,6 +160,13 @@ case "${1:-start}" in
     echo "$udid: $name${group:+  (group: $group)}"
     ;;
 
+  wait)
+    # Wait, with a bound, for a device another live session holds (item 197).
+    udid=${2:-}
+    [ -n "$udid" ] || { echo "usage: $0 wait <udid> [seconds, default 300]" >&2; exit 2; }
+    _label_wait "$udid" "${3:-300}"; exit $?
+    ;;
+
   unlabel)
     shift
     udid=${1:-}
@@ -220,5 +228,5 @@ tail -n 20 '$RDIR/wall.log'"
     exit 1
     ;;
 
-  *) echo "usage: $0 [start|stop|status|log|label|unlabel]" >&2; exit 2 ;;
+  *) echo "usage: $0 [start|stop|status|log|label|unlabel|wait]" >&2; exit 2 ;;
 esac

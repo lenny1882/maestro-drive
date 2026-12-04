@@ -597,9 +597,29 @@ _label_guard() {  # _label_guard <udid>
     return 0
   fi
   echo "$udid is labelled by another session today: $by${name:+ (named $name)}; $_LABEL_WHY." >&2
-  echo "  Launching onto it, relabelling it or clearing its label takes it from that" >&2
-  echo "  session. Use a device this session booted, or tell the user which session" >&2
-  echo "  holds this one. Do not take it." >&2
+  echo "  Launching onto it, relabelling it or clearing its label takes it from that session." >&2
+  echo "  Use another device, or wait for this one, up to 5 min:  $(dirname "${BASH_SOURCE[0]}")/wall.sh wait $udid 300" >&2
+  return 1
+}
+
+# Wait for a device another live session holds, for at most <seconds> (item
+# 197). The refusal above offers this or another device, and never the user:
+# a device that session lets go, or whose session ends, is free without anyone
+# stepping in. Says once what it waits for and who holds it, then checks every
+# LABEL_WAIT_POLL seconds (30) with _label_guard. Returns 0 when the device is
+# free, 1 at the bound, naming the holder still on it.
+_label_wait() {  # _label_wait <udid> <seconds>
+  local udid=${1:?_label_wait <udid> <seconds>} bound=${2:-300} poll=${LABEL_WAIT_POLL:-30} end err
+  case "$bound" in ""|*[!0-9]*) echo "wait: <seconds> is a whole number" >&2; return 2 ;; esac
+  end=$(( $(date +%s) + bound ))
+  err=$(_label_guard "$udid" 2>&1 </dev/null) && { echo "$udid is free."; return 0; }
+  echo "waiting up to $bound s for $udid, held by ${err#*today: }" | head -1
+  while [ "$(date +%s)" -lt "$end" ]; do
+    sleep "$poll"
+    err=$(_label_guard "$udid" 2>&1 </dev/null) && { echo "$udid is free."; return 0; }
+  done
+  echo "$udid is still held by ${err#*today: }" | head -1
+  echo "  Use another device."
   return 1
 }
 
