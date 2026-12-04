@@ -28,7 +28,6 @@
 - **165.** Three phone states get a generic message or none: flat, landscape, untrusted certificate.
 - **166.** `scrollto` reported not found while the matching chips were on screen.
 - **183.** Any session can run any shell command on the Mac.
-- **187.** `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit.
 - **193.** No journey has a result on today's builds: the fitness record starts empty.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
@@ -46,7 +45,7 @@ in). In order of work:
    **178** (done), **179** (done), **166**, **143**, **163**, **165**.
 4. **180** (journey-only driving, done; closed **110**), **181** (lock on failure, done; its tool list
    moved into the runner modules by **189**, done), **182** (build gate, done; Android fixed by **190**,
-   done), **187** (build.sh and commit check).
+   done), **187** (build.sh and commit check, done).
 5. **109** (done) then **112** (device ownership; 112 reads the labels 109 corrupts), then **197**
    (done: claims end with their session, so a device is never held by one that has ended).
 6. **183** (the Mac refuses raw commands), which makes 180–182 and 112 binding.
@@ -955,34 +954,6 @@ on `/tmp/maestro-mac/ports.map`.
 - Size the allowlist from the raw Mac commands in the eleven transcripts.
 - `install.sh` prints the `authorized_keys` line for the user to add on the Mac; it does not add it.
 - Tests: the dispatcher refuses each raw command class above and accepts each toolkit verb.
-
-## 187. `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit — **OPEN, raised 2 Dec 2026**
-
-**Part of the enforcement work (index, step 4).**
-
-**What.** Item 182's gate checks that journeys run on the installed build the user confirmed, by what
-the platform reports (bundle path, executable time, version, build). It does not stop `build.sh`
-building another branch, and it cannot say which commit an installed build came from: the user's note
-is shown back, not checked.
-
-**Why.** A session that builds without asking still costs the build, even though the gate then refuses
-to drive it until the user confirms.
-
-**To do.** `build.sh` refuses in a Claude session unless the user has confirmed the branch or commit to
-build, by a command of theirs that writes under `~/.local/state/maestro-drive/`. Where `BUILD_MARKER` is
-set, `confirm-build.sh` records the marker's commit and the gate checks it. Tests: build refused with no
-confirmation and with one for another commit; gate refuses a marker commit that differs.
-
-**4 Dec 2026: the build half done.** Fitted to items 194 and 197 rather than a command of the user's under
-`~/.local/state`: the session the user talks to records the branch or commit they name with
-`confirm-build.sh --source <ref> --said '<their words>'`, which resolves the ref in the Mac's checkout and writes
-`$MD_BUILDS_DIR/source-<app-id>.json` (ref, commit, words, session), through the bridge when the sandbox blocks the
-project's folder. In a session, `build.sh` reads the checkout's commit, branch and tracked changes in one round
-trip before building and runs `buildgate.py source-check`: no record, another commit, or uncommitted changes to
-tracked files exit 6 naming the checkout and what was confirmed. `--install-only` and a terminal are not checked.
-The hook refuses changing `HOME` or the session id, or clearing the environment, around `build.sh`, as it does
-around `driver.sh`. Ten tests, seven of which failed before. Still open: the gate checking which commit an
-installed build came from (the `BUILD_MARKER` half).
 
 ## 193. No journey has a result on today's builds: the fitness record starts empty — **OPEN, raised 3 Dec 2026**
 

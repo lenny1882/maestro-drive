@@ -4503,6 +4503,47 @@ Claude co-author line), so the session that writes a journey also chooses what c
 failures then do not lock; `status` shows the journey missing from its promoted name. The content hash covers
 the file, not the journeys it includes. The one run of every existing journey is item 193.
 
+## 187. `build.sh` builds a branch or commit the user has not confirmed, and the build gate cannot check a commit — **DONE, 4 Dec 2026**
+
+**Part of the enforcement work (index, step 4).**
+
+**What.** Item 182's gate checks that journeys run on the installed build the user confirmed, by what
+the platform reports (bundle path, executable time, version, build). It does not stop `build.sh`
+building another branch, and it cannot say which commit an installed build came from: the user's note
+is shown back, not checked.
+
+**Why.** A session that builds without asking still costs the build, even though the gate then refuses
+to drive it until the user confirms.
+
+**To do.** `build.sh` refuses in a Claude session unless the user has confirmed the branch or commit to
+build, by a command of theirs that writes under `~/.local/state/maestro-drive/`. Where `BUILD_MARKER` is
+set, `confirm-build.sh` records the marker's commit and the gate checks it. Tests: build refused with no
+confirmation and with one for another commit; gate refuses a marker commit that differs.
+
+**4 Dec 2026: the build half done.** Fitted to items 194 and 197 rather than a command of the user's under
+`~/.local/state`: the session the user talks to records the branch or commit they name with
+`confirm-build.sh --source <ref> --said '<their words>'`, which resolves the ref in the Mac's checkout and writes
+`$MD_BUILDS_DIR/source-<app-id>.json` (ref, commit, words, session), through the bridge when the sandbox blocks the
+project's folder. In a session, `build.sh` reads the checkout's commit, branch and tracked changes in one round
+trip before building and runs `buildgate.py source-check`: no record, another commit, or uncommitted changes to
+tracked files exit 6 naming the checkout and what was confirmed. `--install-only` and a terminal are not checked.
+The hook refuses changing `HOME` or the session id, or clearing the environment, around `build.sh`, as it does
+around `driver.sh`. Ten tests, seven of which failed before. The gate checking which commit an installed
+build came from followed, below.
+
+**4 Dec 2026: the gate half done, and the item with it.** Not by `BUILD_MARKER`, which is a string grepped from a
+bundle and cannot be read on a phone: `build.sh` records it. It keeps the commit each artefact was built from
+(`built-<app-id>.json`, the last 20, so `--install-only` knows it), and after every install succeeds pairs each
+device's `installed-info` with that commit (`installed-<app-id>@<device>.json`); a failed install removes those
+records instead, and a checkout with uncommitted changes records no commit. `buildgate.py check` refuses an
+installed build that matches the record and whose commit is not the confirmed source's, and names the commit when
+it is. A build installed another way matches no record and is checked as before; on a phone the fingerprint is
+version and build only, so a later install of the same version and build by another route still reads as
+`build.sh`'s. Six tests, four of which failed before (the other two, a failed install and a build installed
+outside `build.sh`, hold with or without it). Two earlier tests of this item passed without running `build.sh`
+(`env` took `-u` after the assignments as a command); fixed.
+
+
 ## 188. `resolve.py` applies item 178's Flutter rule to every app — **DONE, 3 Dec 2026**
 
 **Part of the enforcement work (index, step 2): built with item 100.**

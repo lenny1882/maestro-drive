@@ -6,6 +6,9 @@
     buildgate.py show    [<app-id> <device>]
     buildgate.py source-confirm <app-id> <ref> <commit> [note...]
     buildgate.py source-check   <app-id> <commit> <ref-now> <dirty>
+    buildgate.py built          <app-id> <artifact> <commit>
+    buildgate.py built-commit   <app-id> <artifact>
+    buildgate.py installed      <app-id> <device> [<commit>]  installed-info on stdin
 
 installed-info is `platform.sh installed-info`: key=value lines. A simulator
 gives container, epoch (the executable's mtime), version and build; a phone
@@ -30,6 +33,18 @@ resolved to in the Mac's checkout. `source-confirm` writes it (confirm-build.sh
 builds: the checkout must be at that commit with no uncommitted changes to
 tracked files, or it exits 6, so a session never spends a build on code the user
 did not choose.
+
+Which commit an installed build came from (item 187) is build.sh's record, not
+the platform's: the platform reports a bundle path, a time, a version and a
+build, never a commit. `built` keeps the commit each artefact was built from
+(built-<app-id>.json, the last 20), so --install-only knows it too. After a
+successful install, `installed` pairs the device's installed-info with that
+commit (installed-<app-id>@<device>.json); with no commit known it pairs it
+with none. `check` then refuses when the installed build matches that record
+and its commit is not the confirmed source's. A build installed another way
+(flutter run, Xcode) matches no record and is checked as before. On a phone the
+fingerprint is version and build only, so a later install of the same version
+and build by another route still reads as build.sh's.
 """
 import json
 import os
@@ -106,8 +121,18 @@ def check(app, dev, text):
                             (" — " + conf["note"]) if conf.get("note") else "",
                             describe(info), ", ".join(diff), tail))
         return 6
-    print("build: %s — confirmed %s%s" % (describe(info), conf.get("at", "?"),
-                                         (": " + conf["note"]) if conf.get("note") else ""))
+    commit = ""
+    inst, src = _read(ipath(app, dev)), _read(spath(app))
+    if inst and inst.get("commit") and _same(inst.get("fingerprint", {}), info):
+        commit = inst["commit"]
+        if src and src.get("commit") and src["commit"] != commit:
+            sys.stderr.write("Blocked: the build on %s was built by build.sh from %s, not the commit the "
+                             "user confirmed: %s at %s.\n%s"
+                             % (dev, commit[:9], src.get("ref", "?"), src["commit"][:9], tail))
+            return 6
+    print("build: %s%s — confirmed %s%s" % (describe(info), (", commit " + commit[:9]) if commit else "",
+                                           conf.get("at", "?"),
+                                           (": " + conf["note"]) if conf.get("note") else ""))
     return 0
 
 
@@ -181,6 +206,63 @@ def source_check(app, commit, ref_now, dirty):
     return 0
 
 
+def _safe(s):
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", s)
+
+
+def bpath(app):
+    return os.path.join(DIR, "built-%s.json" % _safe(app))
+
+
+def ipath(app, dev):
+    return os.path.join(DIR, "installed-%s" % name(app, dev))
+
+
+def _read(p):
+    try:
+        return json.load(open(p))
+    except Exception:
+        return None
+
+
+def built(app, artifact, commit):
+    os.makedirs(DIR, exist_ok=True)
+    rows = [r for r in (_read(bpath(app)) or []) if r.get("artifact") != artifact][-19:]
+    rows.append({"artifact": artifact, "commit": commit, "at": time.strftime("%Y-%m-%d %H:%M")})
+    with open(bpath(app), "w") as f:
+        json.dump(rows, f, indent=1)
+    return 0
+
+
+def built_commit(app, artifact):
+    for r in reversed(_read(bpath(app)) or []):
+        if r.get("artifact") == artifact:
+            print(r.get("commit", ""))
+            return 0
+    return 1
+
+
+def installed(app, dev, commit, text):
+    info = read_info(text)
+    if not info:
+        sys.stderr.write("build: the platform reported nothing about %s on %s after the install; "
+                         "its commit is not recorded\n" % (app, dev))
+        try:
+            os.remove(ipath(app, dev))
+        except OSError:
+            pass
+        return 1
+    os.makedirs(DIR, exist_ok=True)
+    with open(ipath(app, dev), "w") as f:
+        json.dump({"app": app, "device": dev, "fingerprint": info, "commit": commit or None,
+                   "at": time.strftime("%Y-%m-%d %H:%M")}, f, indent=1)
+    return 0
+
+
+def _same(a, b):
+    return not [k for k in KEYS if (k in a or k in b) and a.get(k) != b.get(k)]
+
+
 def show(app=None, dev=None):
     files = [path(app, dev)] if app else sorted(
         os.path.join(DIR, f) for f in (os.listdir(DIR) if os.path.isdir(DIR) else []))
@@ -204,6 +286,12 @@ def main(a):
         return source_confirm(a[1], a[2], a[3], " ".join(a[4:]))
     if len(a) >= 5 and a[0] == "source-check":
         return source_check(a[1], a[2], a[3], a[4])
+    if len(a) >= 4 and a[0] == "built":
+        return built(a[1], a[2], a[3])
+    if len(a) >= 3 and a[0] == "built-commit":
+        return built_commit(a[1], a[2])
+    if len(a) >= 3 and a[0] == "installed":
+        return installed(a[1], a[2], a[3] if len(a) > 3 else "", sys.stdin.read())
     if a and a[0] == "show":
         return show(*(a[1:3] if len(a) >= 3 else []))
     sys.stderr.write(__doc__.split("\n\n")[1] + "\n")

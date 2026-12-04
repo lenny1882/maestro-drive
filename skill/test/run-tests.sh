@@ -6576,10 +6576,60 @@ out=$(env "${sgenv[@]}" CLAUDE_CODE_SESSION_ID=s187 timeout 60 bash "$REPO/bin/b
 { [ "$rc" = 6 ] && grep -q "uncommitted changes" <<< "$out"; } \
   && ok "build.sh refuses a checkout with uncommitted changes, which is not the commit" \
   || no "build.sh refuses a checkout with uncommitted changes, which is not the commit" "rc=$rc: $out"
-out=$(env "${sgenv[@]}" -u CLAUDE_CODE_SESSION_ID timeout 60 bash "$REPO/bin/build.sh" --no-install 2>&1); rc=$?
+out=$(env -u CLAUDE_CODE_SESSION_ID "${sgenv[@]}" timeout 60 bash "$REPO/bin/build.sh" --no-install 2>&1); rc=$?
 ! grep -q "source is confirmed\|not the commit\|uncommitted changes" <<< "$out" \
   && ok "from a terminal build.sh builds whatever is checked out, as before" \
   || no "from a terminal build.sh builds whatever is checked out, as before" "rc=$rc: $out"
+
+# The build gate checks which commit an installed build came from (item 187):
+# build.sh records the commit against the installed fingerprint, and the gate
+# refuses a build from another commit than the confirmed source.
+git -C "$SG/repo" reset -q --hard "$c1"; rm -f "$SG/builds/"*
+mkdir -p "$SG/mods/stubfw" "$SG/mods/stubp"
+printf '#!/bin/sh\n[ "$1" = build ] && echo "artifact /stub/$(git -C "$2" rev-parse --short HEAD).app"\nexit 0\n' > "$SG/mods/stubfw/framework.sh"
+cat > "$SG/mods/stubp/platform.sh" <<'STUB'
+#!/bin/sh
+case $1 in
+devices) printf 'DEVX\tStub phone\n' ;;
+install) [ -n "${STUB_INSTALL_FAIL:-}" ] && exit 1; echo "$3" > "$RDIR/installed" ;;
+installed-info) [ -s "$RDIR/installed" ] && printf 'version=1.0\nbuild=%s\n' "$(basename "$(cat "$RDIR/installed")" .app)" ;;
+esac
+exit 0
+STUB
+mkdir -p "$SG/rdir"; bgenv=("${sgenv[@]}" RMODS="$SG/mods" RUNNER=stubfw PLATFORM=stubp)
+out=$(env -u CLAUDE_CODE_SESSION_ID "${bgenv[@]}" timeout 60 bash "$REPO/bin/build.sh" --all 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q "\"commit\": \"$c1\"" "$SG/builds/installed-test.app@DEVX.json" 2>/dev/null; } \
+  && ok "build.sh records the commit it built against the installed build" \
+  || no "build.sh records the commit it built against the installed build" "rc=$rc: $out $(cat "$SG/builds/installed-test.app@DEVX.json" 2>&1)"
+ii() { RDIR="$SG/rdir" sh "$SG/mods/stubp/platform.sh" installed-info; }
+ii | MD_BUILDS_DIR="$SG/builds" python3 "$REPO/bin/buildgate.py" confirm test.app DEVX "uat" >/dev/null
+MD_BUILDS_DIR="$SG/builds" python3 "$REPO/bin/buildgate.py" source-confirm test.app main "$c2" >/dev/null
+out=$(ii | MD_BUILDS_DIR="$SG/builds" python3 "$REPO/bin/buildgate.py" check test.app DEVX 2>&1); rc=$?
+{ [ "$rc" = 6 ] && grep -q "built by build.sh from ${c1:0:9}, not the commit the user confirmed: main at ${c2:0:9}" <<< "$out"; } \
+  && ok "the gate refuses an installed build from another commit than the confirmed source" \
+  || no "the gate refuses an installed build from another commit than the confirmed source" "rc=$rc: $out"
+MD_BUILDS_DIR="$SG/builds" python3 "$REPO/bin/buildgate.py" source-confirm test.app main~1 "$c1" >/dev/null
+out=$(ii | MD_BUILDS_DIR="$SG/builds" python3 "$REPO/bin/buildgate.py" check test.app DEVX 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q "commit ${c1:0:9}" <<< "$out"; } \
+  && ok "and passes one from the confirmed commit, naming it" \
+  || no "and passes one from the confirmed commit, naming it" "rc=$rc: $out"
+# Installed another way: the fingerprint matches no record, so the check is as before.
+printf 'version=1.0\nbuild=other\n' | MD_BUILDS_DIR="$SG/builds" python3 "$REPO/bin/buildgate.py" confirm test.app DEVX "" >/dev/null
+out=$(printf 'version=1.0\nbuild=other\n' | MD_BUILDS_DIR="$SG/builds" python3 "$REPO/bin/buildgate.py" check test.app DEVX 2>&1); rc=$?
+{ [ "$rc" = 0 ] && ! grep -q "commit" <<< "$out"; } \
+  && ok "a build installed outside build.sh is checked as before" \
+  || no "a build installed outside build.sh is checked as before" "rc=$rc: $out"
+# --install-only knows the commit its artefact was built from.
+rm -f "$SG/builds/installed-test.app@DEVX.json"; git -C "$SG/repo" checkout -q main
+out=$(env -u CLAUDE_CODE_SESSION_ID "${bgenv[@]}" timeout 60 bash "$REPO/bin/build.sh" --all --install-only "/stub/${c1:0:7}.app" 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q "\"commit\": \"$c1\"" "$SG/builds/installed-test.app@DEVX.json" 2>/dev/null; } \
+  && ok "build.sh --install-only records the commit its artefact was built from" \
+  || no "build.sh --install-only records the commit its artefact was built from" "rc=$rc: $out $(cat "$SG/builds/installed-test.app@DEVX.json" 2>&1)"
+# A failed install leaves the old build, so no record may pair it with the new commit.
+out=$(env -u CLAUDE_CODE_SESSION_ID "${bgenv[@]}" STUB_INSTALL_FAIL=1 timeout 60 bash "$REPO/bin/build.sh" --all 2>&1); rc=$?
+{ [ "$rc" != 0 ] && [ ! -e "$SG/builds/installed-test.app@DEVX.json" ]; } \
+  && ok "a failed install removes the device's record rather than pairing the old build with the new commit" \
+  || no "a failed install removes the device's record rather than pairing the old build with the new commit" "rc=$rc: $out"
 
 # status names the build each result was on
 SJ="$TMP/sj194"; mkdir -p "$SJ"; printf 'expect "^A$"\n' > "$SJ/a.journey"

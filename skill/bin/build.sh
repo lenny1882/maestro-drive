@@ -143,12 +143,20 @@ fi
 # uncommitted changes to tracked files. Checked before the build, in one round
 # trip. --install-only builds nothing, and from a terminal the user is the one
 # choosing, so neither is checked.
-if [ "$skip_build" = 0 ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+# The same read gives the commit build.sh records against what it installs, so
+# the build gate can say which commit an installed build came from; a checkout
+# with uncommitted changes is not a commit, and records none.
+s_commit=; s_ref=; s_dirty=0
+if [ "$skip_build" = 0 ]; then
   src=$(_ssh "cd '$REPO' && git rev-parse HEAD && { git symbolic-ref -q --short HEAD || echo; } &&
 git status --porcelain -uno | wc -l" </dev/null 2>/dev/null)
   { read -r s_commit; read -r s_ref; read -r s_dirty; } <<< "$src"
-  [ -n "${s_commit:-}" ] || { echo "build: cannot read the commit checked out in $REPO on $(_where)" >&2; exit 6; }
-  python3 "$HERE/buildgate.py" source-check "${APP_ID:-}" "$s_commit" "${s_ref:-}" "$(echo ${s_dirty:-0})" || exit 6
+  s_dirty=$(echo ${s_dirty:-0})
+  if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    [ -n "${s_commit:-}" ] || { echo "build: cannot read the commit checked out in $REPO on $(_where)" >&2; exit 6; }
+    python3 "$HERE/buildgate.py" source-check "${APP_ID:-}" "$s_commit" "${s_ref:-}" "$s_dirty" || exit 6
+  fi
+  [ "$s_dirty" = 0 ] || s_commit=
 fi
 
 # --- the framework's half ---------------------------------------------------
@@ -176,6 +184,9 @@ if [ "$skip_build" = 0 ]; then
   [ -n "$artifact" ] || { echo "build: the build reported no artifact path, so there is
   nothing to install. That is a bug in the framework runner, not a build failure —
   the build itself returned 0." >&2; exit 1; }
+  [ -n "$s_commit" ] && python3 "$HERE/buildgate.py" built "${APP_ID:-}" "$artifact" "$s_commit" 2>/dev/null
+else
+  s_commit=$(python3 "$HERE/buildgate.py" built-commit "${APP_ID:-}" "$artifact" 2>/dev/null)
 fi
 
 [ ${#targets[@]} -eq 0 ] && exit 0
@@ -194,3 +205,20 @@ for u in $(printf '%q ' "${targets[@]}"); do
   sh '$PL' install \"\$u\" '$artifact' '${APP_ID:-}' || rc=1
 done
 exit \$rc"
+irc=$?
+
+# Which commit is now on each device (item 187): the installed build's
+# fingerprint, paired with the commit this artefact was built from, for the
+# build gate. Only after every install succeeded, since a failed one leaves the
+# previous build's fingerprint, which must not be paired with this commit; then
+# the records for these devices are removed instead, so none vouches for them.
+for u in "${targets[@]}"; do
+  if [ "$irc" = 0 ]; then
+    _ssh "sh '$PL' installed-info '$u' '${APP_ID:-}'" </dev/null 2>/dev/null |
+      python3 "$HERE/buildgate.py" installed "${APP_ID:-}" "$u" "$s_commit" ||
+      echo "build: could not record which commit is installed on $u; the build gate checks it as before" >&2
+  else
+    rm -f "$MD_BUILDS_DIR/installed-$(printf '%s@%s' "${APP_ID:-}" "$u" | tr -c 'A-Za-z0-9_.@-' '_').json" 2>/dev/null
+  fi
+done
+exit "$irc"
