@@ -563,14 +563,27 @@ done" 2>/dev/null
 # that started it, and cyan's ran unused for six hours. The driver scan is one
 # round trip, asked for only when the session is not running here, and kept in
 # _LABEL_SCAN for the next label; a caller unsets it to read afresh.
+#
+# The scan asks the given platform module AND the ios-device one: a phone's
+# forwarder is visible only to ios-device's scan, and on 4 Dec 2026 drivers.sh,
+# on the simulator module, cleared cyan's label on the iPhone 11 and left its
+# forwarder up. Each line carries the module that saw it, in _LABEL_MOD, which
+# is the one asked how long the driver has been idle and the one that stops it.
+_label_scan() {  # _label_scan <platform.sh>: fills _LABEL_SCAN once, "udid port module" per driver
+  [ -n "${_LABEL_SCAN+x}" ] || _LABEL_SCAN=$(_ssh "for M in '$1' '$RMODS/ios-device/platform.sh'; do
+  [ -r \"\$M\" ] || continue; sh \"\$M\" driver-scan 2>/dev/null | awk -v m=\"\$M\" 'NF>=2{print \$1, \$2, m}'
+done" </dev/null 2>/dev/null)
+}
+
 _label_live() {  # _label_live <udid> <by> <age> [<platform.sh>]
-  local udid=$1 by=$2 age=$3 psh=${4:-$PLATFORM_SH}
-  _LABEL_WHY= _LABEL_DRV= _LABEL_IDLE=
+  local udid=$1 by=$2 age=$3 psh=${4:-$PLATFORM_SH} row
+  _LABEL_WHY= _LABEL_DRV= _LABEL_IDLE= _LABEL_MOD=$psh
   if _label_session_live "$by"; then _LABEL_WHY="its session is running on this machine"; return 0; fi
-  [ -n "${_LABEL_SCAN+x}" ] || _LABEL_SCAN=$(_ssh "sh '$psh' driver-scan" 2>/dev/null)
-  _LABEL_DRV=$(printf '%s\n' "$_LABEL_SCAN" | awk -v d="$udid" '$1==d{print $2; exit}')
+  _label_scan "$psh"
+  row=$(printf '%s\n' "$_LABEL_SCAN" | awk -v d="$udid" '$1==d{print $2, $NF; exit}')
+  _LABEL_DRV=${row%% *}; [ -n "$row" ] && _LABEL_MOD=${row#* }
   if [ -n "$_LABEL_DRV" ]; then
-    _LABEL_IDLE=$(_ssh "RDIR='$RDIR' sh '$psh' driver-idle '$udid' '$_LABEL_DRV'" 2>/dev/null) || _LABEL_IDLE=
+    _LABEL_IDLE=$(_ssh "RDIR='$RDIR' sh '$_LABEL_MOD' driver-idle '$udid' '$_LABEL_DRV'" 2>/dev/null) || _LABEL_IDLE=
     case "$_LABEL_IDLE" in ""|*[!0-9]*) _LABEL_IDLE= ;; esac
     if [ -z "$_LABEL_IDLE" ] || [ "$_LABEL_IDLE" -lt "$LABEL_STALE_AFTER" ]; then
       _LABEL_WHY="the device has a driver in use, on port $_LABEL_DRV"; return 0
@@ -642,8 +655,7 @@ _label_wait() {  # _label_wait <udid> <seconds>
 _labels_reclaim() {  # _labels_reclaim [<platform.sh>]
   local psh=${1:-$PLATFORM_SH} mine rows u day today by name age msg
   mine=$(_label_by)
-  rows=$(_label_rows) || return 0
-  [ -n "$rows" ] || return 0
+  rows=$(_label_rows) || rows=
   unset _LABEL_SCAN
   while IFS='|' read -r u day today by name age; do
     [ -n "$u" ] && [ -n "$by" ] && [ "$by" != "$mine" ] || continue
@@ -651,11 +663,27 @@ _labels_reclaim() {  # _labels_reclaim [<platform.sh>]
     _ssh "L='$RDIR/labels/$u'; grep -qxF 'by=$by' \"\$L\" && rm -f \"\$L\"" </dev/null >/dev/null 2>&1 || continue
     msg="reclaimed $u: its label from $by${name:+ (named $name)}, $(( ${age:-0} / 60 )) min old, has no session running here and no driver in use"
     if [ -n "$_LABEL_DRV" ] && [ -n "$_LABEL_IDLE" ]; then
-      _ssh "RDIR='$RDIR' sh '$psh' driver-down '$u'" </dev/null >/dev/null 2>&1
+      _ssh "RDIR='$RDIR' sh '$_LABEL_MOD' driver-down '$u'" </dev/null >/dev/null 2>&1
       msg="$msg; stopped its driver on port $_LABEL_DRV, idle $(( _LABEL_IDLE / 60 )) min"
     fi
     echo "$msg." >&2
   done <<< "$rows"
+  # A driver no label claims (its label already cleared, as cyan's was on 4 Dec
+  # 2026 before the scan read the ios-device module) belongs to nobody once it
+  # has gone unused for LABEL_STALE_AFTER, and is stopped. One the platform
+  # cannot say about is left up.
+  local scan port mod idle
+  _label_scan "$psh"
+  scan=$_LABEL_SCAN
+  while read -r u port mod; do
+    [ -n "$u" ] && [ -n "$port" ] || continue
+    printf '%s\n' "$rows" | grep -q "^$u|" && continue
+    idle=$(_ssh "RDIR='$RDIR' sh '$mod' driver-idle '$u' '$port'" </dev/null 2>/dev/null) || continue
+    case "$idle" in ""|*[!0-9]*) continue ;; esac
+    [ "$idle" -ge "$LABEL_STALE_AFTER" ] || continue
+    _ssh "RDIR='$RDIR' sh '$mod' driver-down '$u'" </dev/null >/dev/null 2>&1
+    echo "reclaimed: stopped the driver on $u, port $port, which no label claims and nothing has used for $(( idle / 60 )) min." >&2
+  done <<< "$scan"
   return 0
 }
 

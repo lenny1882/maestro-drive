@@ -593,9 +593,10 @@ any session that is. `bin/drivers.sh rig status` shows who holds a device. Steps
    wall runs it.
    `unzip -p ~/.maestro/lib/maestro-cli-<version>.jar deps/simulator-server/darwin/simulator-server > ~/.maestro/deps/simulator-server`
 3. **Rebuild and sign the phone driver, together.**
-   `runners/ios-device/driver/build.sh <version>`, then `driver/sign.sh` in the
-   Mac's GUI Terminal, because codesign fails over ssh (`osascript`, see
-   `physical-device.md`). `deviceup.sh` takes the newest `build-*` and falls back
+   `bin/device.sh driver-build [<udid>]` builds it for the installed Maestro and
+   signs it in a Terminal window in the Mac's GUI session, because codesign fails
+   over ssh. It finds the identity and the wildcard profile itself and refuses by
+   name when either is missing (BACKLOG item 163). `deviceup.sh` takes the newest `build-*` and falls back
    to the prebuilt driver if that build is unsigned. The prebuilt driver is
    re-signed as `physical-device.md` section 3 describes.
 4. **Restart the `maestro mcp` servers** that are still on the old jar. Stop them

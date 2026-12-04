@@ -588,14 +588,17 @@ _scrollto() {  # _scrollto <pattern> <direction> <timeout>
     right) dx=$((-sw / 4)); dy=0 ;;
     *) echo "scrollto: direction must be up/down/left/right, got '$dir'" >&2; return 2 ;;
   esac
+  # Any visible match is found: index 0. Without it _resolve refuses a pattern
+  # several nodes match, and with four size chips on screen this swiped past
+  # them and reported "not found after 20 swipes" (item 166).
   while [ "$waited" -lt "$limit" ]; do
-    if _resolve "$pat" >/dev/null 2>&1; then return 0; fi
+    if _resolve "$pat" 0 >/dev/null 2>&1; then return 0; fi
     _post swipeV2 "{\"appId\":\"$APP_ID\",\"startX\":$mid_x,\"startY\":$mid_y,\"endX\":$((mid_x + dx)),\"endY\":$((mid_y + dy)),\"duration\":0.3,$_appids}" >/dev/null || return 1
     _settle || true
     waited=$((waited + 1))
     echo "  scrollto /$pat/ ($dir $waited/${limit})" >&2
   done
-  _resolve "$pat" >/dev/null 2>&1 && return 0
+  _resolve "$pat" 0 >/dev/null 2>&1 && return 0
   echo "scrollto: /$pat/ not found after $limit swipes $dir" >&2
   return 1
 }

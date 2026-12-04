@@ -207,9 +207,14 @@ XS Max on iOS 18.7.9. A Maestro upgrade means doing this again.
 
 **Superseded by building from source** (BACKLOG items 99 and 50).
 Maestro's git tag has the `MaestroDriverLib` target the jar leaves out, so
-`runners/ios-device/driver/build.sh` (on the Mac) builds the driver from it,
-and `driver/sign.sh` (from Terminal on the Mac) signs it with the wildcard
-profile described below. That build is the only one reachable over wifi and
+`bin/device.sh driver-build [<udid>]` builds the driver from it and signs it
+with the wildcard profile described below, in one step (BACKLOG item 163). The
+build runs over ssh; the signing runs in a Terminal window in the Mac's GUI
+session, which `osascript` opens, because codesign over ssh cannot reach the
+login keychain. The identity and profile are found, not typed: a valid identity
+whose certificate is in a wildcard development profile that lists the phone and
+has not expired. The first signing in a session may bring up a "codesign wants
+to access key" dialog on the Mac's screen, which waits for someone at the Mac. That build is the only one reachable over wifi and
 the only one that survives a flat phone, and `deviceup.sh` prefers it. The
 re-sign below is the fallback when no signed build exists.
 

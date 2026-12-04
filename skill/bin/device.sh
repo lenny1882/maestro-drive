@@ -4,6 +4,7 @@
 #   bin/device.sh up <udid> [port]   # forwarder + persistent driver, then register
 #   bin/device.sh down <udid>        # tear both down, unregister
 #   bin/device.sh list               # what is registered
+#   bin/device.sh driver-build [<udid>]   # build and sign the driver from source (item 163)
 #
 # A phone's XCUITest driver binds its HTTP server ON THE PHONE, so it needs a
 # usbmux forwarder the simulator path never does, and the device tunnel idles
@@ -115,6 +116,19 @@ case "${1:-list}" in
     _unregister "$udid"
     echo "unregistered $udid"
     ;;
+  driver-build)
+    # Build the driver from source for the installed Maestro and sign it in the
+    # Mac's GUI session, finding the identity and profile itself (item 163).
+    # Run only when asked, like bin/build.sh: it takes about a minute and the
+    # Mac's CPU with it.
+    _ssh "mkdir -p '$RMODS/ios-device/driver'" >/dev/null
+    _push "$HERE/../runners/ios-device/driver/build.sh" "$HERE/../runners/ios-device/driver/sign.sh" \
+          "$HERE/../runners/ios-device/driver/make.sh" "$HERE/../runners/ios-device/driver/signing.py" \
+          "$HERE/../runners/ios-device/driver/bind-address.patch" "$RMODS/ios-device/driver/" ||
+      { echo "device: could not copy the driver scripts" >&2; exit 1; }
+    TMO=${DRIVER_BUILD_TMO:-900} _ssh "bash '$RMODS/ios-device/driver/make.sh' '${2:--}'"
+    exit $?
+    ;;
   list|"")
     if [ -s "$DEVICE_MAP" ]; then
       printf '%-40s %-7s %s\n' UDID PORT STATE
@@ -134,5 +148,5 @@ case "${1:-list}" in
       echo "no physical devices registered — bin/device.sh up <udid>"
     fi
     ;;
-  *) echo "usage: device.sh up <udid> [port] | down <udid> | list" >&2; exit 2 ;;
+  *) echo "usage: device.sh up <udid> [port] | down <udid> | list | driver-build [<udid>]" >&2; exit 2 ;;
 esac

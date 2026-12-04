@@ -1,0 +1,9 @@
+{"_note":"A product page with its size chips in view, built to item 166's report (hugoboss-flutter-runner, barcode 4063547179628, sizes 30 / 32, 32 / 30, 32 / 32, 32 / 34). Four nodes match ^[0-9]+ / [0-9]+$.",
+ "axElement":{"elementType":0,"frame":{"X":0,"Y":0,"Width":402,"Height":874},"children":[
+  {"elementType":1,"frame":{"X":0,"Y":0,"Width":402,"Height":874},"children":[
+   {"elementType":48,"label":"Select one colour only","frame":{"X":16,"Y":220,"Width":370,"Height":24}},
+   {"elementType":9,"label":"30 / 32","frame":{"X":16,"Y":420,"Width":84,"Height":40}},
+   {"elementType":9,"label":"32 / 30","frame":{"X":108,"Y":420,"Width":84,"Height":40}},
+   {"elementType":9,"label":"32 / 32","frame":{"X":200,"Y":420,"Width":84,"Height":40}},
+   {"elementType":9,"label":"32 / 34","frame":{"X":292,"Y":420,"Width":84,"Height":40}},
+   {"elementType":9,"label":"ADD TO MY REQUEST","frame":{"X":16,"Y":760,"Width":370,"Height":48}}]}]}}

@@ -767,6 +767,12 @@ the same simulator, 5 Nov 2026. A retry worked.
 **To do.** Read the log the next time it happens. `driverup.sh` now keeps a failed start's log as
 `driver-<udid>.failed-<time>.log` in its work directory, the newest five per device, and prints the path.
 
+**4 Dec 2026: not reproduced in 15 starts.** On the Mac `oi-jamesl-mac` (Maestro 2.12.1, Xcode 27.2), the iPhone 16e
+simulator `84CD38C8` booted, had its driver started and was shut down 15 times in a row (`drivers.sh rig up`, then
+`rig down`; 18 to 58 s a cycle): 15 of 15 came up, and no `driver-*.failed-*.log` was kept. At the reported rate
+of one in seven, 15 clean starts in a row happen about one time in ten, so this narrows it and does not rule it
+out. The failed-start log stays the way to catch it.
+
 ## 152. `bench.sh` times the wrong device while another device's driver is on 22087 — **OPEN, raised 5 Nov 2026**
 
 **What.** With the iPhone 17 Pro's driver on 22087, `maestro --device <iPhone 16 Pro> hierarchy` returned the
@@ -907,6 +913,18 @@ Terminal, finding the identity and profile itself and refusing by name when eith
 asked, like `bin/build.sh`. When `deviceup.sh` falls back to the prebuilt driver, its note names that subcommand.
 Offline tests in `run-tests.sh` for the identity and profile lookup; measure it on the flat XS Max.
 
+**4 Dec 2026: done in code and run on the Mac; the flat-phone measurement is open.** `bin/device.sh driver-build
+[<udid>]` pushes the driver scripts and runs `runners/ios-device/driver/make.sh` on the Mac: `signing.py` picks a
+valid identity, by SHA-1, whose certificate is in a wildcard development profile that lists the phone and has
+not expired, from both profile folders, and refuses by name saying why each profile does not qualify; `build.sh`
+builds for the installed Maestro over ssh; `sign.sh` runs in a Terminal window in the GUI session (`osascript …
+do script`) and the step waits on its log, saying after 15 s that a keychain dialog on the Mac's screen may be
+waiting. `deviceup.sh`'s notes name `device.sh driver-build`. Five offline tests, which failed before. Run on
+`oi-jamesl-mac` for hz's iPhone 11: identity "Apple Development: John Benson", profile
+`06fc4a0a-…mobileprovision`, built for 2.12.1 and both apps signed with no dialog; the next `device.sh up` ran
+that build (`build-2.12.1/…xctestrun`), up on 22187 once the phone's passcode prompt was answered. Still open:
+taps on the phone lying flat with this build, which needs the build gate's confirmation to drive.
+
 ## 166. `scrollto` reported not found while the matching chips were on screen — **OPEN, raised 11 Nov 2026**
 
 **Part of the enforcement work (index, step 3).**
@@ -920,6 +938,15 @@ and in portrait.
 **To do.** Reproduce it on that screen, and dump what `scrollto` matched against each pass: whether the chips'
 text reaches the tree in that form (spaces, a non-breaking space, separate nodes for each number), whether the
 pattern is anchored against a longer label, and whether the swipes went past the chips.
+
+**4 Dec 2026: cause found and fixed.** `_scrollto` asked `_resolve` for a single tap point to learn whether the
+pattern was on screen, and `resolve.py --point` refuses a pattern several nodes match ("narrow the pattern or pass
+--index"). The product page for barcode 4063547179628 shows four size chips matching `^[0-9]+ / [0-9]+$` (30 / 32,
+32 / 30, 32 / 32, 32 / 34), so every check failed and `scrollto` swiped past them to its limit, with the chips on
+screen at the end, as reported. It now asks for index 0, so any visible match is found. Two tests on a hierarchy
+of that page (`test/fixtures/pdp-size-chips.json`): four chips found with no swipe, which failed before; nothing
+matching still swipes to the limit. Not yet seen on the phone: that needs a build the user names on the iPhone 11
+(item 182's gate).
 
 ## 177. `_push` before any `_ssh` sends all three host aliases to `scp` — **OPEN, raised 12 Nov 2026**
 

@@ -4792,3 +4792,14 @@ session the user talks to that was started in another repo has no sandbox write 
 now writes directly when it can, and otherwise sends the same `buildgate.py confirm` through the bridge helper
 (`_bridge_send`, the user's words quoted for `sh`); with no helper serving it says to start one and records
 nothing (exit 3). Three tests, which failed before.
+
+**4 Dec 2026, after the item was closed: three gaps seen live.** On the Mac, `drivers.sh rig up` cleared cyan's
+label on the iPhone 11 but left its forwarder on 22187 up, because only the ios-device module's scan sees a phone's
+forwarder; the clean-up's scan now asks the given module and ios-device's, and checks and stops each driver
+through the module that reported it. That forwarder then had no label to be reclaimed through, so a driver no
+label claims and unused for `LABEL_STALE_AFTER` is now stopped too, and one the platform cannot say about is left
+up. And `driver-idle` read the forwarder's log time as its last use, while the log gains a line on every phone
+reconnect: cyan's, unused for 20 hours, read 78 s; a forwarder with no use stamp now counts from its own start
+(`ps etime`). Seven tests, five of which failed before. Live: the next `device.sh up` stopped it ("nothing has
+used for 1242 min") and brought the phone up on a fresh forwarder.
+

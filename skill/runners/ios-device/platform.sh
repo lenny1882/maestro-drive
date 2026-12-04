@@ -142,18 +142,28 @@ driver-scan)
 
 driver-idle)
   # Seconds since the forwarder on <port> last carried a connection: the time
-  # on the stamp deviceup.sh asks iproxy.py to set (MD_IPROXY_STAMP), or, for a
-  # forwarder started before the stamp existed, its log's, written once at
-  # start. The label guard reads it (BACKLOG item 112): a forwarder outlives the
-  # session that started it, so a driver that is up is not proof that anyone is
-  # using it. Exit 1 when neither file is there.
-  _port=${2:?driver-idle <id> <port>}; _rd=${RDIR:-/tmp/maestro-mac}
-  for _f in "$_rd/iproxy-$_port.used" "$_rd/iproxy-$_port.log"; do
-    [ -e "$_f" ] || continue
-    _m=$(stat -f %m "$_f" 2>/dev/null) || _m=$(stat -c %Y "$_f")
+  # on the stamp deviceup.sh asks iproxy.py to set (MD_IPROXY_STAMP). The label
+  # guard reads it (BACKLOG item 112): a forwarder outlives the session that
+  # started it, so a driver that is up is not proof that anyone is using it.
+  #
+  # A forwarder started before the stamp existed has no record of use, so it
+  # counts from its own start (ps etime). Not from its log: the log gains a line
+  # whenever the phone reconnects, and on 4 Dec 2026 that made cyan's forwarder,
+  # unused for 20 hours, read 78 s idle (item 197). Exit 1 when there is no
+  # stamp and no such forwarder running.
+  _id=${1:?driver-idle <id> <port>}; _port=${2:?driver-idle <id> <port>}; _rd=${RDIR:-/tmp/maestro-mac}
+  if [ -e "$_rd/iproxy-$_port.used" ]; then
+    _m=$(stat -f %m "$_rd/iproxy-$_port.used" 2>/dev/null) || _m=$(stat -c %Y "$_rd/iproxy-$_port.used")
     echo $(( $(date +%s) - _m )); exit 0
-  done
-  exit 1
+  fi
+  _p=$(pgrep -f "iproxy\.py $_id $_port" 2>/dev/null | head -1)
+  [ -n "$_p" ] || exit 1
+  _e=$(ps -o etime= -p "$_p" 2>/dev/null | tr -d ' ')
+  [ -n "$_e" ] || exit 1
+  # [[dd-]hh:]mm:ss
+  _d=0; case "$_e" in *-*) _d=${_e%%-*}; _e=${_e#*-} ;; esac
+  echo "$_e" | awk -F: -v d="$_d" '{ s=0; for (i=1;i<=NF;i++) s=s*60+$i; print d*86400+s }'
+  exit 0
   ;;
 
 installed-info)

@@ -2800,11 +2800,21 @@ for _d in A0000001-0000-4000-8000-000000000001 00008020-000A11B22C33D44E; do
 done
 
 # driver-idle: the seconds since the phone's forwarder last carried a connection
-# (item 112), from the stamp iproxy.py sets, else the log it writes at start.
+# (item 112), from the stamp iproxy.py sets, else, for a forwarder started before
+# the stamp, the time since the forwarder process started. Not its log's time:
+# the log gains a line whenever the phone reconnects, and on 4 Dec 2026 that made
+# cyan's forwarder, unused for 20 hours, read 78 s idle (item 197).
 DI="$TMP/didle"; mkdir -p "$DI"; : > "$DI/iproxy-22187.log"; touch -d '2 hours ago' "$DI/iproxy-22187.log"
+bash -c 'exec -a "python3 /x/iproxy.py PHONE 22187" sleep 30' & DIP=$!
+sleep 1
 out=$(RDIR="$DI" sh "$RS/ios-device/platform.sh" driver-idle PHONE 22187); rc=$?
-[ "$rc" = 0 ] && [ "$out" -ge 7190 ] 2>/dev/null && [ "$out" -le 7300 ] \
-  && ok "ios-device driver-idle falls back to the forwarder's log time" || no "ios-device driver-idle falls back to the forwarder's log time" "rc=$rc: $out"
+[ "$rc" = 0 ] && [ "$out" -le 20 ] 2>/dev/null \
+  && ok "ios-device driver-idle with no stamp counts from the forwarder's start, not its log" \
+  || no "ios-device driver-idle with no stamp counts from the forwarder's start, not its log" "rc=$rc: $out"
+kill "$DIP" 2>/dev/null; wait "$DIP" 2>/dev/null
+RDIR="$DI" sh "$RS/ios-device/platform.sh" driver-idle PHONE 22187 >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && ok "ios-device driver-idle with no stamp and no forwarder running exits 1" \
+  || no "ios-device driver-idle with no stamp and no forwarder running exits 1" "rc=$rc"
 : > "$DI/iproxy-22187.used"
 out=$(RDIR="$DI" sh "$RS/ios-device/platform.sh" driver-idle PHONE 22187); rc=$?
 [ "$rc" = 0 ] && [ "$out" -le 5 ] 2>/dev/null \
@@ -4636,6 +4646,75 @@ grep -q 'swipeV2' "$REPO/reference/driver-api.md" \
   && ok "swipe: driver-api.md documents swipeV2" \
   || no "swipe: driver-api.md documents swipeV2" "reference still says swipe works"
 
+echo "device.sh driver-build finds the signing identity and profile itself (item 163)"
+SP="$TMP/sign163"; mkdir -p "$SP"; SPY="$REPO/runners/ios-device/driver/signing.py"
+python3 - "$SP" <<'PY'
+import datetime, hashlib, plistlib, sys
+d = sys.argv[1]
+cert, other = b"cert-der-A", b"cert-der-B"
+now = datetime.datetime.now(datetime.timezone.utc)
+def prof(n, appid="TEAM.*", dev=True, exp=365, devices=("00008030-001858493C91402E",), certs=(cert,)):
+    plistlib.dump({"Name": n, "Entitlements": {"application-identifier": appid, "get-task-allow": dev},
+                   "ExpirationDate": (now + datetime.timedelta(days=exp)).replace(tzinfo=None),
+                   "ProvisionedDevices": list(devices), "DeveloperCertificates": list(certs)},
+                  open("%s/%s.plist" % (d, n), "wb"))
+prof("good"); prof("good-later", exp=700); prof("app-only", appid="TEAM.com.x.app")
+prof("distribution", dev=False); prof("expired", exp=-1); prof("other-phone", devices=("OTHER",))
+prof("other-cert", certs=(other,))
+open(d + "/ids", "w").write('  1) %s "Apple Development: Jo Bloggs (ABCDE12345)"\n     1 valid identities found\n'
+                            % hashlib.sha1(cert).hexdigest().upper())
+open(d + "/noids", "w").write("     0 valid identities found\n")
+print(hashlib.sha1(cert).hexdigest().upper())
+PY
+H=$(python3 -c 'import hashlib;print(hashlib.sha1(b"cert-der-A").hexdigest().upper())')
+PH=00008030-001858493C91402E
+pp() { local a=(); for n in "$@"; do a+=("/p/$n.mobileprovision=$SP/$n.plist"); done; printf '%s\n' "${a[@]}"; }
+mapfile -t all < <(pp good good-later app-only distribution expired other-phone other-cert)
+out=$(python3 "$SPY" pick $PH "$SP/ids" "${all[@]}" 2>&1); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "$H	Apple Development: Jo Bloggs (ABCDE12345)	/p/good-later.mobileprovision" ] \
+  && ok "picks the identity by SHA-1 and the qualifying profile that expires last" \
+  || no "picks the identity by SHA-1 and the qualifying profile that expires last" "rc=$rc: $out"
+mapfile -t bad < <(pp app-only distribution expired other-phone other-cert)
+out=$(python3 "$SPY" pick $PH "$SP/ids" "${bad[@]}" 2>&1); rc=$?
+{ [ "$rc" = 1 ] && grep -q "no provisioning profile can sign the driver for $PH" <<< "$out" \
+  && grep -q 'app-only: not a wildcard' <<< "$out" && grep -q 'distribution: not a development profile' <<< "$out" \
+  && grep -q 'expired: expired' <<< "$out" && grep -q "other-phone: does not list $PH" <<< "$out" \
+  && grep -q 'other-cert: no identity in the keychain holds its certificate' <<< "$out"; } \
+  && ok "refuses by name, saying why each profile does not qualify" \
+  || no "refuses by name, saying why each profile does not qualify" "rc=$rc: $out"
+out=$(python3 "$SPY" pick $PH "$SP/noids" "${all[@]}" 2>&1); rc=$?
+{ [ "$rc" = 1 ] && grep -q 'no valid code-signing identity' <<< "$out"; } \
+  && ok "refuses when the keychain has no signing identity" || no "refuses when the keychain has no signing identity" "rc=$rc: $out"
+out=$(python3 "$SPY" pick $PH "$SP/ids" 2>&1); rc=$?
+{ [ "$rc" = 1 ] && grep -q 'none found in' <<< "$out"; } \
+  && ok "refuses when no profile is installed, naming both folders" || no "refuses when no profile is installed, naming both folders" "rc=$rc: $out"
+grep -q 'bin/device.sh driver-build' "$REPO/runners/ios-device/deviceup.sh" \
+  && ! grep -q 'echo .*driver/sign.sh' "$REPO/runners/ios-device/deviceup.sh" \
+  && ok "deviceup.sh's notes name device.sh driver-build, not the hand steps" \
+  || no "deviceup.sh's notes name device.sh driver-build, not the hand steps" "$(grep -n 'driver/' "$REPO/runners/ios-device/deviceup.sh")"
+
+echo "scrollto finds a pattern several nodes match (item 166)"
+# scrollto asked _resolve for a single point, which refuses a pattern several
+# nodes match, so with four size chips on screen it swiped past them and said
+# "not found after 20 swipes". Any visible match is found.
+ST="$TMP/st166"; mkdir -p "$ST"
+{ echo 'HERE='"$REPO"'/bin; APP_ID=x; _appids="\"appIds\":[]"'
+  echo '_ensure_screen(){ SCREEN_W=402; SCREEN_H=874; }'
+  echo '_hier(){ cat "'"$FIX"'/pdp-size-chips.json"; }'
+  echo '_post(){ echo "$1" >> "'"$ST"'/posts"; }'
+  echo '_settle(){ :; }'
+  sed -n '/^_resolve() {/,/^}/p' "$REPO/bin/driver.sh"
+  sed -n '/^_scrollto() {/,/^}/p' "$REPO/bin/driver.sh"; } > "$ST/h.sh"
+out=$(bash -c '. "$1"; _scrollto "^[0-9]+ / [0-9]+\$" down 3' _ "$ST/h.sh" 2>&1); rc=$?
+{ [ "$rc" = 0 ] && [ ! -s "$ST/posts" ]; } \
+  && ok "scrollto finds four matching size chips on screen without swiping" \
+  || no "scrollto finds four matching size chips on screen without swiping" "rc=$rc swipes=$(wc -l < "$ST/posts" 2>/dev/null): $out"
+rm -f "$ST/posts"
+out=$(bash -c '. "$1"; _scrollto "^ABSENT\$" down 3' _ "$ST/h.sh" 2>&1); rc=$?
+{ [ "$rc" = 1 ] && [ "$(wc -l < "$ST/posts")" = 3 ] && grep -q 'not found after 3 swipes' <<< "$out"; } \
+  && ok "scrollto still swipes to its limit and says so when nothing matches" \
+  || no "scrollto still swipes to its limit and says so when nothing matches" "rc=$rc: $out"
+
 echo "watching a list change (item 70)"
 W="$TMP/watch"; mkdir -p "$W"
 # A stub row source: a different sample per call, with a failed read in the
@@ -5956,6 +6035,33 @@ if [ "$(date -d '2 minutes ago' +%Y-%m-%d)" = "$(date +%Y-%m-%d)" ]; then
   printf 'name=com.example.app\ngroup=other\nby=cyan \xc2\xb7 776bb15\n' > "$RC/labels/$RCU"
   out=$(env "${rcenv[@]}" timeout 60 bash "$REPO/bin/device.sh" list 2>&1)
   [ -e "$RC/labels/$RCU" ] && ok "a label written just now is kept" || no "a label written just now is kept" "$out"
+  # Seen live 4 Dec 2026: drivers.sh, on the simulator module, cleared cyan's
+  # label on the iPhone 11 and left its forwarder on 22187 up, because only the
+  # ios-device module's scan sees a phone's forwarder.
+  mkdir -p "$RC/mods/simq"; printf '#!/bin/sh\nexit 0\n' > "$RC/mods/simq/platform.sh"
+  rcset 'cyan · 776bb15'
+  out=$(env "${rcenv[@]}" PLATFORM=simq STUB_DRIVER=$RCU STUB_IDLE=22000 timeout 60 bash "$REPO/bin/drivers.sh" list 2>&1)
+  { [ ! -e "$RC/labels/$RCU" ] && grep -qx "$RCU" "$RC/down" 2>/dev/null && grep -q 'stopped its driver on port 22187' <<< "$out"; } \
+    && ok "drivers.sh on the simulator module also stops an ended session's idle phone forwarder" \
+    || no "drivers.sh on the simulator module also stops an ended session's idle phone forwarder" "down=$(cat "$RC/down" 2>/dev/null): $out"
+  rcset 'cyan · 776bb15'
+  out=$(env "${rcenv[@]}" PLATFORM=simq STUB_DRIVER=$RCU STUB_IDLE=10 timeout 60 bash "$REPO/bin/drivers.sh" list 2>&1)
+  { [ -e "$RC/labels/$RCU" ] && [ ! -e "$RC/down" ]; } \
+    && ok "and keeps a label whose phone forwarder was used 10 s ago" \
+    || no "and keeps a label whose phone forwarder was used 10 s ago" "$out"
+  # Seen live the same day: the label went first, so cyan's forwarder had no
+  # label left to be reclaimed through, and ran on with nobody's claim on it.
+  rm -f "$RC/labels/"* "$RC/down"
+  out=$(env "${rcenv[@]}" PLATFORM=simq STUB_DRIVER=$RCU STUB_IDLE=22000 timeout 60 bash "$REPO/bin/drivers.sh" list 2>&1)
+  { grep -qx "$RCU" "$RC/down" 2>/dev/null && grep -q "stopped the driver on $RCU, port 22187, which no label claims and nothing has used for 366 min" <<< "$out"; } \
+    && ok "an unlabelled driver idle for LABEL_STALE_AFTER is stopped and said so" \
+    || no "an unlabelled driver idle for LABEL_STALE_AFTER is stopped and said so" "down=$(cat "$RC/down" 2>/dev/null): $out"
+  rm -f "$RC/down"
+  out=$(env "${rcenv[@]}" PLATFORM=simq STUB_DRIVER=$RCU STUB_IDLE=10 timeout 60 bash "$REPO/bin/drivers.sh" list 2>&1)
+  [ ! -e "$RC/down" ] && ok "an unlabelled driver used 10 s ago is left up" || no "an unlabelled driver used 10 s ago is left up" "$out"
+  out=$(env "${rcenv[@]}" PLATFORM=simq STUB_DRIVER=$RCU timeout 60 bash "$REPO/bin/drivers.sh" list 2>&1)
+  [ ! -e "$RC/down" ] && ok "an unlabelled driver whose use the platform cannot say is left up" \
+    || no "an unlabelled driver whose use the platform cannot say is left up" "$out"
 else
   ok "reclaim tests skipped: two minutes ago was yesterday"
 fi
