@@ -518,8 +518,9 @@ _label_by() {
 #     test cannot see, for as long as the wall would show its tile as live.
 #
 # A label from today that meets none of them was left by a session that has
-# gone: nothing clears a label at session end. The guard says so and lets the
-# launch through, and the launch relabels the device. Until 3 Dec 2026 any label
+# gone. The guard says so and lets the launch through, and the launch relabels
+# the device; _labels_reclaim below clears such a label before most callers get
+# here. Until 3 Dec 2026 any label
 # from today refused, so a stale one stopped every session until the user
 # cleared it by hand.
 #
@@ -538,46 +539,104 @@ _label_session_live() {  # _label_session_live <by>: 0 when its session runs her
   grep -qs "\"sessionId\":\"$id" "$d"/*.json
 }
 
+# Every label on the Mac, or one, as udid|day|today|by|name|age: the label's
+# date and age, the Mac's date, and the two lines, in one round trip. The Mac's
+# clock, not this machine's, because the label's mtime is the Mac's. GNU stat
+# first: its -f is the file system's status, which succeeds with several lines
+# and no %m, while BSD stat refuses -c and falls through.
+_label_rows() {  # _label_rows [<udid>]
+  local list='*'
+  [ -n "${1:-}" ] && list="'$1'"
+  _ssh "cd '$RDIR/labels' 2>/dev/null || exit 0; T=\$(date +%Y-%m-%d); N=\$(date +%s)
+for L in $list; do [ -s \"\$L\" ] || continue
+M=\$(stat -c %Y \"\$L\" 2>/dev/null || stat -f %m \"\$L\" 2>/dev/null || echo \$N)
+printf '%s|%s|%s|%s|%s|%s\n' \"\$L\" \"\$(date -r \"\$L\" +%Y-%m-%d 2>/dev/null)\" \"\$T\" \\
+  \"\$(sed -n 's/^by=//p' \"\$L\" | head -1)\" \"\$(sed -n 's/^name=//p' \"\$L\" | head -1)\" \\
+  \"\$(( N - M ))\"
+done" 2>/dev/null
+}
+
+# Whether a peer's label from today is live, by the three rules above. Returns
+# 0 and sets _LABEL_WHY when it is. Either way sets _LABEL_DRV to the device's
+# driver port, if one is up, and _LABEL_IDLE to the seconds since it was used,
+# where the platform can say (`driver-idle`): a forwarder outlives the session
+# that started it, and cyan's ran unused for six hours. The driver scan is one
+# round trip, asked for only when the session is not running here, and kept in
+# _LABEL_SCAN for the next label; a caller unsets it to read afresh.
+_label_live() {  # _label_live <udid> <by> <age> [<platform.sh>]
+  local udid=$1 by=$2 age=$3 psh=${4:-$PLATFORM_SH}
+  _LABEL_WHY= _LABEL_DRV= _LABEL_IDLE=
+  if _label_session_live "$by"; then _LABEL_WHY="its session is running on this machine"; return 0; fi
+  [ -n "${_LABEL_SCAN+x}" ] || _LABEL_SCAN=$(_ssh "sh '$psh' driver-scan" 2>/dev/null)
+  _LABEL_DRV=$(printf '%s\n' "$_LABEL_SCAN" | awk -v d="$udid" '$1==d{print $2; exit}')
+  if [ -n "$_LABEL_DRV" ]; then
+    _LABEL_IDLE=$(_ssh "RDIR='$RDIR' sh '$psh' driver-idle '$udid' '$_LABEL_DRV'" 2>/dev/null) || _LABEL_IDLE=
+    case "$_LABEL_IDLE" in ""|*[!0-9]*) _LABEL_IDLE= ;; esac
+    if [ -z "$_LABEL_IDLE" ] || [ "$_LABEL_IDLE" -lt "$LABEL_STALE_AFTER" ]; then
+      _LABEL_WHY="the device has a driver in use, on port $_LABEL_DRV"; return 0
+    fi
+  fi
+  if [ "${age:-0}" -lt "$LABEL_STALE_AFTER" ] 2>/dev/null; then
+    _LABEL_WHY="it was written $(( ${age:-0} / 60 )) min ago"; return 0
+  fi
+  return 1
+}
+
 _label_guard() {  # _label_guard <udid>
-  local udid=${1:?_label_guard <udid>} mine row day today by name age drv idle why
+  local udid=${1:?_label_guard <udid>} mine row u day today by name age
   [ "${LABEL_GUARD:-on}" = off ] && return 0
   mine=$(_label_by)
-  # One round trip: the label's date and age, the Mac's date, and the two
-  # lines. The Mac's clock, not this machine's, because the label's mtime is the
-  # Mac's. GNU stat first: its -f is the file system's status, which succeeds
-  # with several lines and no %m, while BSD stat refuses -c and falls through.
-  row=$(_ssh "L='$RDIR/labels/$udid'; [ -s \"\$L\" ] || exit 0
-M=\$(stat -c %Y \"\$L\" 2>/dev/null || stat -f %m \"\$L\" 2>/dev/null || date +%s)
-printf '%s|%s|%s|%s|%s\n' \"\$(date -r \"\$L\" +%Y-%m-%d 2>/dev/null)\" \"\$(date +%Y-%m-%d)\" \\
-  \"\$(sed -n 's/^by=//p' \"\$L\" | head -1)\" \"\$(sed -n 's/^name=//p' \"\$L\" | head -1)\" \\
-  \"\$(( \$(date +%s) - M ))\"" 2>/dev/null) || return 0
+  row=$(_label_rows "$udid") || return 0
   [ -n "$row" ] || return 0
-  IFS='|' read -r day today by name age <<< "$row"
+  IFS='|' read -r u day today by name age <<< "$row"
   [ -n "$by" ] && [ "$by" != "$mine" ] || return 0
   [ -n "$day" ] && [ "$day" = "$today" ] || return 0
-  # The driver is asked for only here, a second round trip, when a peer's label
-  # from today is not otherwise known to be live.
-  # A driver that is up counts only if it has been used within
-  # LABEL_STALE_AFTER, where the platform can say (`driver-idle`): a forwarder
-  # outlives the session that started it, and cyan's ran unused for six hours.
-  _label_session_live "$by" ||
-    drv=$(_ssh "sh '$PLATFORM_SH' driver-scan" 2>/dev/null | awk -v d="$udid" '$1==d{print $2; exit}')
-  if [ -n "$drv" ]; then
-    idle=$(_ssh "RDIR='$RDIR' sh '$PLATFORM_SH' driver-idle '$udid' '$drv'" 2>/dev/null) &&
-      [ "$idle" -ge "$LABEL_STALE_AFTER" ] 2>/dev/null && drv=
-  fi
-  if _label_session_live "$by"; then why="its session is running on this machine"
-  elif [ -n "$drv" ]; then why="the device has a driver in use, on port $drv"
-  elif [ "${age:-0}" -lt "$LABEL_STALE_AFTER" ] 2>/dev/null; then why="it was written $(( ${age:-0} / 60 )) min ago"
-  else
+  unset _LABEL_SCAN
+  if ! _label_live "$udid" "$by" "$age"; then
     echo "$udid carries a label from $by${name:+ (named $name)}, $(( age / 3600 )) h old, whose session is not running here and which has no driver in use: taking the device." >&2
     return 0
   fi
-  echo "$udid is labelled by another session today: $by${name:+ (named $name)}; $why." >&2
+  echo "$udid is labelled by another session today: $by${name:+ (named $name)}; $_LABEL_WHY." >&2
   echo "  Launching onto it, relabelling it or clearing its label takes it from that" >&2
   echo "  session. Use a device this session booted, or tell the user which session" >&2
   echo "  holds this one. Do not take it." >&2
   return 1
+}
+
+# Reclaim the claims of sessions that have ended (item 197). A label outlives
+# the session that wrote it, and so does the driver forwarder that session
+# started: cyan · 776bb15 labelled hz's iPhone 11 at 16:57 on 3 Dec 2026 and
+# ended, and its label and its forwarder on port 22187 still held the phone at
+# 23:40. Taking that device then read, to the auto-mode classifier, as one
+# session taking a device another session holds.
+#
+# bin/device.sh, bin/drivers.sh and bin/wall.sh call this first. Every label
+# that is not this session's and that _label_live calls not live, on any day,
+# is cleared, so the call that follows meets a free device and takes nothing.
+# Its driver is stopped too when `driver-idle` says it has gone unused for
+# LABEL_STALE_AFTER; one the platform cannot say about is never stopped, and
+# never got this far, since an up driver of unknown use keeps the label live.
+# The label is removed only if it still names the same session, so a session
+# relabelling the device between the read and the removal keeps its label.
+# Says what it cleared on stderr. Never fails its caller.
+_labels_reclaim() {  # _labels_reclaim [<platform.sh>]
+  local psh=${1:-$PLATFORM_SH} mine rows u day today by name age msg
+  mine=$(_label_by)
+  rows=$(_label_rows) || return 0
+  [ -n "$rows" ] || return 0
+  unset _LABEL_SCAN
+  while IFS='|' read -r u day today by name age; do
+    [ -n "$u" ] && [ -n "$by" ] && [ "$by" != "$mine" ] || continue
+    _label_live "$u" "$by" "$age" "$psh" </dev/null && continue
+    _ssh "L='$RDIR/labels/$u'; grep -qxF 'by=$by' \"\$L\" && rm -f \"\$L\"" </dev/null >/dev/null 2>&1 || continue
+    msg="reclaimed $u: its label from $by${name:+ (named $name)}, $(( ${age:-0} / 60 )) min old, has no session running here and no driver in use"
+    if [ -n "$_LABEL_DRV" ] && [ -n "$_LABEL_IDLE" ]; then
+      _ssh "RDIR='$RDIR' sh '$psh' driver-down '$u'" </dev/null >/dev/null 2>&1
+      msg="$msg; stopped its driver on port $_LABEL_DRV, idle $(( _LABEL_IDLE / 60 )) min"
+    fi
+    echo "$msg." >&2
+  done <<< "$rows"
+  return 0
 }
 
 # Name the device's tile on the wall. Two rules, and the second is item 67.
@@ -586,9 +645,8 @@ printf '%s|%s|%s|%s|%s\n' \"\$(date -r \"\$L\" +%Y-%m-%d 2>/dev/null)\" \"\$(dat
 #    and this is only a default, so it fills a blank and otherwise leaves well
 #    alone.
 #
-# 2. A name left behind by a session that is GONE is overwritten. Nothing clears
-#    a label at session end, so without this every stale label reads as
-#    hand-set: the wall has shown four simulators named 13 hours earlier, none
+# 2. A name left behind by a session that is GONE is overwritten. Until
+#    _labels_reclaim (item 197) clears it, a stale label reads as hand-set: the wall has shown four simulators named 13 hours earlier, none
 #    of them working, and a tile still saying `named 15h ago` under a live
 #    session that was not the one named on it.
 #

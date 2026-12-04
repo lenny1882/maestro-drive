@@ -5756,7 +5756,8 @@ echo "lib.sh's version counts what a dependent can call (item 171)"
 LIB_API_1="_java_env _mac_load _host_candidates _probe_host _pick_host _ssh_aliases _payload
 _bridge_id _bridge_send _ssh _where _urlhost _driver_base _push _pull _label_by _label_guard
 _macip _no_phone _dev _driver_own _driver_disown _driver_owned _driver_scan _driver_map
-_ports_read _ports_remember _ports_forget _dport_for _driver_gone_note _driver_bind"
+_ports_read _ports_remember _ports_forget _dport_for _driver_gone_note _driver_bind
+_labels_reclaim"
 lv=$(sed -n 's/^MAESTRO_DRIVE_LIB_VERSION=\([0-9][0-9]*\)$/\1/p' "$REPO/bin/lib.sh")
 [ -n "$lv" ] && ok "lib.sh sets MAESTRO_DRIVE_LIB_VERSION to a plain integer ($lv)" \
   || no "lib.sh sets MAESTRO_DRIVE_LIB_VERSION to a plain integer" "no such line"
@@ -5874,6 +5875,64 @@ out=$(env "${lgenv[@]}" timeout 60 bash "$REPO/bin/wall.sh" label $LGM mine 2>&1
 { [ "$rc" = 0 ] && grep -q 'by=blue' "$LG/labels/$LGM"; } \
   && ok "wall.sh label still labels an unlabelled device (item 112)" \
   || no "wall.sh label still labels an unlabelled device (item 112)" "rc=$rc: $out"
+
+echo
+echo "device.sh, drivers.sh and wall.sh reclaim an ended session's claims first (item 197)"
+# cyan · 776bb15 labelled hz's iPhone 11 at 16:57 on 3 Dec 2026 and ended; its
+# label and its forwarder on port 22187 still held the phone at 23:40, and every
+# call that reached the phone went back to the user. A label item 112's rules
+# call not live is cleared before anything else, and its driver stopped once it
+# has been idle LABEL_STALE_AFTER.
+RC="$TMP/rc197"; mkdir -p "$RC/labels" "$RC/sessions" "$RC/mods/stubp" "$RC/mods/ios-device"
+printf '#!/bin/sh\ncase $1 in\ndriver-scan) [ -n "${STUB_DRIVER:-}" ] && echo "$STUB_DRIVER 22187 4242" ;;\ndriver-idle) [ -n "${STUB_IDLE:-}" ] || exit 2; echo "$STUB_IDLE" ;;\ndriver-down) echo "$2" >> "$STUB_DOWN" ;;\nesac\nexit 0\n' \
+  > "$RC/mods/stubp/platform.sh"
+cp "$RC/mods/stubp/platform.sh" "$RC/mods/ios-device/platform.sh"
+RCU=AAAA0000-1111-2222-3333-444444444444
+rcenv=(TRANSPORT=local APP_ID=x MAESTRO_DRIVE_CONF=/dev/null RDIR="$RC" RMODS="$RC/mods" REPO="$TMP"
+       PLATFORM=stubp MD_SESSIONS_DIR="$RC/sessions" LABEL_STALE_AFTER=60 STUB_DOWN="$RC/down"
+       CLAUDE_SESSION_COLOUR=blue CLAUDE_CODE_SESSION_ID=aaaaaaa1111)
+rcset() {  # rcset <by>: a label on RCU from <by>, two minutes old (stale at 60 s)
+  printf 'name=com.example.app\ngroup=other\nby=%s\n' "$1" > "$RC/labels/$RCU"
+  touch -d '2 minutes ago' "$RC/labels/$RCU"; rm -f "$RC/down"
+}
+if [ "$(date -d '2 minutes ago' +%Y-%m-%d)" = "$(date +%Y-%m-%d)" ]; then
+  for s in "device.sh list" "drivers.sh list" "wall.sh status"; do
+    rcset 'cyan · 776bb15'
+    out=$(env "${rcenv[@]}" timeout 60 bash "$REPO/bin/${s%% *}" ${s#* } 2>&1)
+    { [ ! -e "$RC/labels/$RCU" ] && grep -q "reclaimed $RCU.*cyan · 776bb15" <<< "$out" && [ ! -e "$RC/down" ]; } \
+      && ok "$s clears an ended session's label with no driver, and says so" \
+      || no "$s clears an ended session's label with no driver, and says so" "label $( [ -e "$RC/labels/$RCU" ] && echo kept || echo gone): $out"
+  done
+  rcset 'cyan · 776bb15'
+  out=$(env "${rcenv[@]}" STUB_DRIVER=$RCU STUB_IDLE=22000 timeout 60 bash "$REPO/bin/device.sh" list 2>&1)
+  { [ ! -e "$RC/labels/$RCU" ] && grep -qx "$RCU" "$RC/down" 2>/dev/null && grep -q 'stopped its driver on port 22187' <<< "$out"; } \
+    && ok "an ended session's label is cleared and its driver, idle 6 h, stopped" \
+    || no "an ended session's label is cleared and its driver, idle 6 h, stopped" "down=$(cat "$RC/down" 2>/dev/null): $out"
+  rcset 'cyan · 776bb15'
+  out=$(env "${rcenv[@]}" STUB_DRIVER=$RCU STUB_IDLE=10 timeout 60 bash "$REPO/bin/device.sh" list 2>&1)
+  { [ -e "$RC/labels/$RCU" ] && [ ! -e "$RC/down" ]; } \
+    && ok "a label whose driver was used 10 s ago is kept, and the driver left up" \
+    || no "a label whose driver was used 10 s ago is kept, and the driver left up" "$out"
+  rcset 'cyan · 776bb15'
+  out=$(env "${rcenv[@]}" STUB_DRIVER=$RCU timeout 60 bash "$REPO/bin/device.sh" list 2>&1)
+  { [ -e "$RC/labels/$RCU" ] && [ ! -e "$RC/down" ]; } \
+    && ok "a label whose driver is up, on a platform that cannot say when it was used, is kept" \
+    || no "a label whose driver is up, on a platform that cannot say when it was used, is kept" "$out"
+  rcset 'cyan · 776bb15'
+  printf '{"pid":1,"sessionId":"776bb150-0000-4000-8000-000000000000","status":"idle"}\n' > "$RC/sessions/1.json"
+  out=$(env "${rcenv[@]}" timeout 60 bash "$REPO/bin/device.sh" list 2>&1)
+  [ -e "$RC/labels/$RCU" ] && ok "a label whose session is running on this machine is kept" \
+    || no "a label whose session is running on this machine is kept" "$out"
+  rm -f "$RC/sessions/1.json"
+  rcset 'blue · aaaaaaa'
+  out=$(env "${rcenv[@]}" timeout 60 bash "$REPO/bin/device.sh" list 2>&1)
+  [ -e "$RC/labels/$RCU" ] && ok "this session's own label is kept" || no "this session's own label is kept" "$out"
+  printf 'name=com.example.app\ngroup=other\nby=cyan \xc2\xb7 776bb15\n' > "$RC/labels/$RCU"
+  out=$(env "${rcenv[@]}" timeout 60 bash "$REPO/bin/device.sh" list 2>&1)
+  [ -e "$RC/labels/$RCU" ] && ok "a label written just now is kept" || no "a label written just now is kept" "$out"
+else
+  ok "reclaim tests skipped: two minutes ago was yesterday"
+fi
 
 echo
 echo "the hook refuses changing what the build gate reads (item 182)"

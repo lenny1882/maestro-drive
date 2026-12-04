@@ -1012,7 +1012,9 @@ result yet: three sweeps ran nothing that counts.
   `driver.sh kill` and `launch` again, as on every other platform, and the `flutter run` route is gone.
 
 **Next.** The sweep again, on the iPhone 11 with `PLATFORM=ios-device`. Blocked by item 197: `device.sh up` on
-the phone is refused by the auto-mode classifier, because cyan's ended session still holds it.
+the phone is refused by the auto-mode classifier, because cyan's ended session still holds it. Item 197's part 2
+(4 Dec 2026) clears cyan's label and stops its forwarder at the start of any `device.sh` call, once the skill is
+installed from a release that carries it.
 
 ## 197. Device ownership is settled by stopping for the user, not by the toolkit — **OPEN, raised 3 Dec 2026**
 
@@ -1051,3 +1053,11 @@ has ended is never another session's to take: its claim is gone before anyone as
 4. Build confirmation is recorded where the user speaks. The session the user is talking to records the build
    they name in the project's build record (`confirm-build.sh`), through the maestro-bridge when the sandbox
    blocks the write. A session driving the device reads the record and does not ask again.
+
+**4 Dec 2026: part 2 done.** `_labels_reclaim [<platform.sh>]` in `skill/bin/lib.sh`, called first by
+`device.sh` (with the ios-device module), `drivers.sh` and `wall.sh`. It reads every label in one round trip
+(`_label_rows`) and, for each from another session that `_label_live` calls not live on any day, removes it if it
+still names that session, and runs the platform's `driver-down` when the device's driver has an up forwarder idle
+for `LABEL_STALE_AFTER`. A driver the platform cannot say about keeps the label live, so it is never stopped. It
+says `reclaimed <udid>` on stderr and never fails its caller. `_label_guard` now uses the same two functions. Nine
+tests, four of which failed before. Parts 1, 3 and 4 are open.

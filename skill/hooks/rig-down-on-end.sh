@@ -5,9 +5,10 @@
 # Why this cannot be prose. `drivers.sh rig down` is in SKILL.md, and a session
 # that has run out of context, crashed, or simply been closed cannot be
 # instructed to type anything. Every ending that is not a tidy one leaves the
-# simulator booted, its driver running and its name on the wall — and because
-# nothing clears a label at session end, the next session cannot tell that name
-# from one somebody set by hand, so it inherits it (BACKLOG item 67). The wall
+# simulator booted, its driver running and its name on the wall, and the next
+# session cannot tell that name from one somebody set by hand, so it inherits it
+# (BACKLOG item 67). _labels_reclaim (item 197) clears such a label only once it
+# is an hour old with no driver in use. The wall
 # has shown four simulators named 13 hours earlier, none of them working, and a
 # tile reading `named 15h ago` under a live session that was not the one named
 # on it.

@@ -125,9 +125,9 @@ _rig_claim() {  # _rig_claim <udid> -- this session booted it, so it takes it do
 
 # A device this session BOOTED gets its wall label written over, not merely
 # filled if blank. `_label_default` deliberately never overwrites, because it
-# cannot tell a name somebody set by hand from one a dead session left behind —
-# and since nothing clears a label at session end, every stale label looks
-# hand-set (item 67). Booting the device settles that: it was shut down a moment
+# cannot tell a name somebody set by hand from one a dead session left behind,
+# and _labels_reclaim (item 197) clears a dead session's label only an hour on
+# (item 67). Booting the device settles that: it was shut down a moment
 # ago, so whatever name is on it belongs to a session that is gone.
 #
 # Measured: this rig booted an iPhone 16e and the wall went on showing
@@ -365,6 +365,11 @@ _up_one() {  # _up_one <udid> <live-map> <ports-map>
     echo "$udid  relay:  DEV=$udid  ->  http://$(_urlhost):$(_dport_for "$port")"
   fi
 }
+
+
+# An ended session's label and idle driver are cleared before anything else
+# (item 197), so nothing below meets a device held by a session that has gone.
+_labels_reclaim
 
 case "${1:-list}" in
   list|"") _list ;;

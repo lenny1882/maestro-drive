@@ -365,9 +365,11 @@ session id around `driver.sh`, which is what the gate reads.
 
 Takes down the simulators **this session booted** when the session ends, and
 nothing else. Without it, every ending that is not a tidy one leaves a simulator
-booted, its driver running and its name on the wall — and since nothing else
-clears a label, the next session cannot tell that name from one somebody set by
-hand and inherits it (BACKLOG item 67).
+booted, its driver running and its name on the wall, and the next session
+cannot tell that name from one somebody set by hand and inherits it (BACKLOG
+item 67). A label whose session is not running here, with no driver in use, and
+older than `LABEL_STALE_AFTER` is also cleared by the next `device.sh`,
+`drivers.sh` or `wall.sh` call (BACKLOG item 197).
 
 ```json
 "SessionEnd": [

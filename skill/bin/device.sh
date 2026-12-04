@@ -21,6 +21,9 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 HERE=$(cd "$(dirname "$0")" && pwd)
+# An ended session's label and idle driver are cleared before anything else
+# (item 197), so nothing below meets a device held by a session that has gone.
+_labels_reclaim "$RMODS/ios-device/platform.sh"
 
 # Devices sit above the simulator port range so a phone and a booted simulator
 # can never land on the same port.

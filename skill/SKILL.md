@@ -216,6 +216,15 @@ now" on its own would rename a peer's device mid-session. The label is a file
 on the Mac written over the same SSH everything else uses, so the wall is only
 ever read from.
 
+**`device.sh`, `drivers.sh` and `wall.sh` clear an ended session's claims first**
+(BACKLOG item 197). Every label from another session that is not live — its
+session not running on this machine, no driver used within `LABEL_STALE_AFTER`,
+and older than that — is removed before the script does anything else, and its
+driver is stopped when the platform says it has gone unused that long. The
+script says `reclaimed <udid>` on stderr. A device left by a session that has
+ended is then free, and `device.sh up` or `drivers.sh up` on it takes nothing
+from anyone.
+
 **2. Check the project is configured.** Every script sources
 `bin/config.sh`, which looks for `.maestro-drive.conf` — `$MAESTRO_DRIVE_CONF`
 first, then from `$PWD` upwards, then `~/`. If it is missing the scripts stop
