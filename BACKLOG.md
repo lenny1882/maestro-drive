@@ -1122,9 +1122,9 @@ by the user. Every one of the project's 42 live journeys has now passed on 3.0.1
   hook is installed.
 - The iPhone 11: on 5 Dec 2026 its driver came up once the user answered the phone's prompts, and
   with item 199's longer wait the app launched under lldb and came to the front; no journey could run,
-  because the tree came back as SpringBoard's app switcher (item 200). **Open decision, to put to the
-  user at the start of the next session in this repo:** investigate item 200 now, or leave the phone
-  open here and go on with the release.
+  because the tree came back as SpringBoard's app switcher (item 200). Item 200 was investigated first
+  (decided 5 Dec 2026): a debug build under lldb cannot be driven on the phone yet; its decision pending
+  says how this sweep goes on.
 - The hugoboss checkout's journeys, drafts and chains files are uncommitted there.
 
 ## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
@@ -1203,6 +1203,53 @@ against an app launched under lldb: item 193's three sweeps of 3 Dec failed befo
 an app the driver launches itself (its engine refuses, but its screen is in the tree); whether a build
 that is not a debug build avoids it.
 
-**Decision pending.** Put to the user at the start of the next session in this repo: investigate this
-now, or leave the phone open under item 193 and go on with the release.
+**Decided 5 Dec 2026:** investigate this before the release.
+
+**Cause, 5 Dec 2026.** Maestro 2.12.1's driver finds the app in front two ways. `/runningApp` asks
+`XCUIApplication(bundleIdentifier:)` for each id in the request's `appIds`. `/viewHierarchy` ignores
+`appIds`: `RunningApp.getForegroundApp()` takes the ids from `XCUIApplication.activeAppsInfo()`, and when
+none of them is `.runningForeground` it returns SpringBoard's tree (`ViewHierarchyHandler.swift`). An app
+launched under lldb is never in `activeAppsInfo()`. Measured on the iPhone 11, iOS 26.5.2, 3.0.10-uat (44):
+- The 220 tree requests of the afternoon's session all logged `Detected running apps:
+  ["com.apple.springboard"]` in `~/devdrv-<udid>.log` on the Mac, so a tap or a wait does not bring it back.
+- Launched again under lldb (`PLATFORM=ios-device`, `LAUNCH_WAIT=180`): the store/PIN screen on the
+  display, `/runningApp` named the app, `activeAppsInfo()` held SpringBoard alone.
+- Settings launched by the driver (`/launchApp`), and Settings launched by `devicectl device process
+  launch`: each was in `activeAppsInfo()` and the tree was Settings' own. So a launch from outside the
+  driver is not the cause; the debugger is.
+- Not separated: whether `--start-stopped` or the attached lldb itself keeps the app off the list. Only a
+  debuggable app can be attached to, and the only one installed is the app under test.
+- With Settings launched earlier in the driver's session, the list kept Settings, still `.runningForeground`,
+  while the app under lldb was in front: the list goes stale rather than empty, so the tree is whichever
+  app the driver last saw.
+
+**Built, 5 Dec 2026, not yet shown working.** `runners/ios-device/driver/foreground-appids.patch`: the tree
+route asks first for the request's `appIds` by bundle id (`RunningApp.getForegroundAppId`, as `/runningApp`
+does) and takes `activeAppsInfo()` only when none of them is in front. `driver/build.sh` resets the source
+to the tag and applies every `*.patch` beside it in name order, stopping on one that no longer applies.
+Tests (skill suite, fail-first: each new check failed before its change; 1141 passed, 0 failed after):
+both patches applied to the upstream files (fixture `test/fixtures/maestro-driver-2.12.1`, Apache 2.0); a
+second build applies nothing twice; a source patched by an older version of a patch is reset and patched
+again; a patch that no longer applies stops the build, naming it. Built and signed on the Mac with
+`device.sh driver-build`.
+
+**Still open: the driver dies while the app starts under lldb.** From 23:19 on, three times, and once more
+after `remoted` was restarted at 23:35: the driver started, the app was launched under lldb, and the
+driver's main thread stopped answering, its own `GET /status` included (a handler that only builds a reply,
+on `@MainActor`), before any tree request reached it. `driver.sh` restarted it, and each restart while the
+app ran under lldb was refused: "Developer App Certificate is not trusted", SpringBoard denying the runner
+for reason `Security`, with no certificate listed in VPN & Device Management. With the app stopped, the
+driver started at the first try every time. At 22:34 and 23:05 the driver survived the same launch. So the
+patched tree route has not yet run against the app under lldb.
+- In the other order, the app launched under lldb first and left a minute, then `device.sh up` (23:43):
+  refused at once, "Developer App Certificate is not trusted". So the driver cannot start while the app
+  runs under lldb.
+- Driver up first, then the launch (23:49, after `remoted` was restarted and UI Automation re-enabled on
+  the phone): the first request, 38 s after the launch returned, got no answer, and every restart was
+  refused as above.
+
+**Decision pending.** Put to the user: (1) a profile build on the phone, which needs no lldb, to get item
+193's phone sweep going, narrowing this item to debug builds; (2) keep investigating why XCTest hangs while
+lldb pauses the app, for example by dropping the breakpoint once the app is up, a change to `debuglaunch.sh`
+that may stop the JIT; (3) leave this open and go on with the release.
 

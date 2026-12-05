@@ -31,15 +31,22 @@ if [ ! -d "$SRC" ]; then
     { echo "build: could not clone Maestro tag cli-$VER" >&2; exit 1; }
 fi
 cd "$SRC" || exit 1
-if git apply --check "$HERE/bind-address.patch" 2>/dev/null; then
-  git apply "$HERE/bind-address.patch"
-elif git apply --reverse --check "$HERE/bind-address.patch" 2>/dev/null; then
-  :   # already applied
-else
-  echo "build: bind-address.patch does not apply to cli-$VER — the server line moved" >&2
-  grep -rn 'HTTPServer(address' maestro-ios-xctest-runner --include=*.swift >&2
-  exit 1
-fi
+# Every patch beside this file, in name order. bind-address.patch: above.
+# foreground-appids.patch (item 200): /viewHierarchy picks the app from
+# activeAppsInfo(), which never lists an app launched under lldb on a phone, so
+# the tree was another app's; it now takes the request's appIds first.
+# The source is reset to the tag first, so a patch changed since the last build
+# replaces its older version rather than meeting it.
+git checkout -q -- . || { echo "build: could not reset $SRC to cli-$VER" >&2; exit 1; }
+for p in "$HERE"/*.patch; do
+  if git apply --check "$p" 2>/dev/null; then
+    git apply "$p"
+  else
+    echo "build: $(basename "$p") does not apply to cli-$VER — the lines it changes moved:" >&2
+    git apply --check "$p" 2>&1 | head -3 >&2
+    exit 1
+  fi
+done
 
 rm -rf "$OUT"
 xcodebuild build-for-testing \

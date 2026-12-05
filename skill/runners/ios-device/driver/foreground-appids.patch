@@ -1,0 +1,32 @@
+diff --git a/maestro-ios-xctest-runner/maestro-driver-iosUITests/Routes/Handlers/ViewHierarchyHandler.swift b/maestro-ios-xctest-runner/maestro-driver-iosUITests/Routes/Handlers/ViewHierarchyHandler.swift
+index 1561f4d..123b807 100644
+--- a/maestro-ios-xctest-runner/maestro-driver-iosUITests/Routes/Handlers/ViewHierarchyHandler.swift
++++ b/maestro-ios-xctest-runner/maestro-driver-iosUITests/Routes/Handlers/ViewHierarchyHandler.swift
+@@ -20,7 +20,12 @@ struct ViewHierarchyHandler: HTTPHandler {
+         }
+ 
+         do {
+-            let foregroundApp = RunningApp.getForegroundApp()
++            // On a phone, an app launched under lldb never enters activeAppsInfo():
++            // the list keeps the last app the driver saw, still marked in front, or
++            // SpringBoard alone, so the tree was the wrong app's. Ask first for the
++            // request's appIds by bundle id, as /runningApp does; activeAppsInfo()
++            // only when none of them is in front (another app, or no appIds).
++            let foregroundApp = requestedForegroundApp(requestBody.appIds) ?? RunningApp.getForegroundApp()
+             guard let foregroundApp = foregroundApp else {
+                 NSLog("No foreground app found returning springboard app hierarchy")
+                 let springboardHierarchy = try elementHierarchy(xcuiElement: springboardApplication)
+@@ -44,6 +49,13 @@ struct ViewHierarchyHandler: HTTPHandler {
+         }
+     }
+ 
++    private func requestedForegroundApp(_ appIds: [String]) -> XCUIApplication? {
++        let appId = RunningApp.getForegroundAppId(appIds)
++        guard !appId.isEmpty, appId != RunningApp.springboardBundleId else { return nil }
++        NSLog("Requested app \(appId) is in front")
++        return XCUIApplication(bundleIdentifier: appId)
++    }
++
+     func getAppViewHierarchy(foregroundApp: XCUIApplication, excludeKeyboardElements: Bool) async throws -> AXElement {
+         // On iOS 26 iPad, com.apple.DocumentManager.DockFolderViewService is reported as the
+         // foreground process on the home screen, but its AX hierarchy is empty. The actual

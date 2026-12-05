@@ -655,7 +655,24 @@ the Mac:
   - **The tree after such a launch (item 200).** On 5 Dec 2026, with the app in
     front and its store/PIN screen on the phone's display, the driver's
     hierarchy was SpringBoard's app switcher (`SBSwitcherWindow`, the app only
-    as a card), so no journey could find a node on it. Not understood.
+    as a card), so no journey could find a node on it. The cause is in
+    Maestro 2.12.1's driver: `/viewHierarchy` ignores the request's `appIds`
+    and takes the app in front from `XCUIApplication.activeAppsInfo()`, which
+    never lists an app launched under lldb. The list held SpringBoard alone,
+    or the last app the driver launched (Settings), still marked in front, so
+    the tree was that app's; `/runningApp`, which asks by bundle id, named the
+    app correctly. `driver/foreground-appids.patch` makes the tree route ask
+    for the request's `appIds` first; `driver/build.sh` applies every
+    `*.patch` beside it to a source reset to the tag.
+  - **The driver and an app under lldb do not run together (item 200).** On 5
+    Dec 2026, iOS 26.5.2, Xcode 27.2: with the app running under lldb,
+    `device.sh up` was refused every time with "Developer App Certificate is
+    not trusted" (SpringBoard denying the runner for reason `Security`; no
+    certificate is listed on the phone). With the driver up first, its main
+    thread stopped answering, `/status` included, within about a minute of
+    the launch, four times of six, `remoted` restarted or not. So a debug
+    build cannot be driven on this phone yet, and the patch above has not run
+    against one.
 - **iOS 18 (XS Max, 18.7.9), and when LLDB or mDNS fails:** launch the installed
   debug build with `devicectl device process launch`, read its URI with
   `framework.sh vm-url <udid> <flutter-bin>`, then `flutter attach -d <udid> -t

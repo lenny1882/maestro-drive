@@ -4777,6 +4777,47 @@ grep -q 'bin/device.sh driver-build' "$REPO/runners/ios-device/deviceup.sh" \
   && ok "deviceup.sh's notes name device.sh driver-build, not the hand steps" \
   || no "deviceup.sh's notes name device.sh driver-build, not the hand steps" "$(grep -n 'driver/' "$REPO/runners/ios-device/deviceup.sh")"
 
+echo "driver/build.sh applies every patch beside it, the tree's foreground fallback included (item 200)"
+# The fixture is the two upstream files the patches touch; the source dir exists,
+# so build.sh clones nothing, and xcodebuild is a stub that only records its call.
+DB="$TMP/drvbuild200"; mkdir -p "$DB/work" "$DB/bin"
+cp -R "$FIX/maestro-driver-2.12.1" "$DB/work/src-2.12.1"
+rm -f "$DB/work/src-2.12.1/LICENSE" "$DB/work/src-2.12.1/README.md"
+( cd "$DB/work/src-2.12.1" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm upstream )
+printf '#!/bin/sh\necho xcodebuild >> "%s/calls"\nexit 0\n' "$DB" > "$DB/bin/xcodebuild"; chmod +x "$DB/bin/xcodebuild"
+VH="$DB/work/src-2.12.1/maestro-ios-xctest-runner/maestro-driver-iosUITests/Routes/Handlers/ViewHierarchyHandler.swift"
+SV="$DB/work/src-2.12.1/maestro-ios-xctest-runner/maestro-driver-iosUITests/Routes/XCTestHTTPServer.swift"
+out=$(PATH="$DB/bin:$PATH" bash "$REPO/runners/ios-device/driver/build.sh" 2.12.1 "$DB/work" 2>&1); rc=$?
+{ grep -q 'let foregroundApp = requestedForegroundApp(requestBody.appIds) ?? RunningApp.getForegroundApp()' "$VH" \
+  && grep -q 'guard !appId.isEmpty, appId != RunningApp.springboardBundleId else { return nil }' "$VH"; } \
+  && ok "the tree route takes a requested app in front before activeAppsInfo, which goes stale under lldb" \
+  || no "the tree route takes a requested app in front before activeAppsInfo, which goes stale under lldb" "rc=$rc: $out"
+grep -q 'environment\["BIND"\]' "$SV" && ok "the bind-address patch is applied with it" \
+  || no "the bind-address patch is applied with it" "rc=$rc: $out"
+[ "$(grep -c 'xcodebuild' "$DB/calls" 2>/dev/null)" = 1 ] && ok "the build runs once both are applied" \
+  || no "the build runs once both are applied" "rc=$rc: $out"
+out=$(PATH="$DB/bin:$PATH" bash "$REPO/runners/ios-device/driver/build.sh" 2.12.1 "$DB/work" 2>&1); rc=$?
+[ "$(grep -c 'requestedForegroundApp(requestBody.appIds)' "$VH")" = 1 ] && [ "$(grep -c 'xcodebuild' "$DB/calls")" = 2 ] \
+  && ok "a second build over the patched source applies nothing twice and builds" \
+  || no "a second build over the patched source applies nothing twice and builds" "rc=$rc: $out"
+# A source left patched by an older version of a patch (item 200's first
+# version was replaced) is reset to the tag, so the new version applies.
+( cd "$DB/work/src-2.12.1" && sed -i 's/requestedForegroundApp(requestBody.appIds) ?? RunningApp.getForegroundApp()/RunningApp.getForegroundApp() ?? requestedForegroundApp(requestBody.appIds)/' \
+  maestro-ios-xctest-runner/maestro-driver-iosUITests/Routes/Handlers/ViewHierarchyHandler.swift )
+out=$(PATH="$DB/bin:$PATH" bash "$REPO/runners/ios-device/driver/build.sh" 2.12.1 "$DB/work" 2>&1); rc=$?
+{ [ "$rc" = 0 ] && grep -q 'let foregroundApp = requestedForegroundApp(requestBody.appIds) ?? RunningApp.getForegroundApp()' "$VH" \
+  && [ "$(grep -c 'xcodebuild' "$DB/calls")" = 3 ]; } \
+  && ok "a source patched by an older version of a patch is reset to the tag and patched again" \
+  || no "a source patched by an older version of a patch is reset to the tag and patched again" "rc=$rc: $out"
+( cd "$DB/work/src-2.12.1" && git checkout -q -- . && sed -i 's/let foregroundApp = RunningApp.getForegroundApp()/let foregroundApp = RunningApp.moved()/' \
+  maestro-ios-xctest-runner/maestro-driver-iosUITests/Routes/Handlers/ViewHierarchyHandler.swift \
+  && git -c user.name=t -c user.email=t@t commit -qam 'upstream moves the line' )
+out=$(PATH="$DB/bin:$PATH" bash "$REPO/runners/ios-device/driver/build.sh" 2.12.1 "$DB/work" 2>&1); rc=$?
+{ [ "$rc" = 1 ] && grep -q 'foreground-appids.patch does not apply to cli-2.12.1' <<< "$out" \
+  && [ "$(grep -c 'xcodebuild' "$DB/calls")" = 3 ]; } \
+  && ok "a patch that no longer applies stops the build, naming the patch" \
+  || no "a patch that no longer applies stops the build, naming the patch" "rc=$rc: $out"
+
 echo "scrollto finds a pattern several nodes match (item 166)"
 # scrollto asked _resolve for a single point, which refuses a pattern several
 # nodes match, so with four size chips on screen it swiped past them and said
