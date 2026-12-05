@@ -1099,9 +1099,23 @@ each tap landed on its control. Every request seeded for it was completed or can
 The two rail journeys tap fixed points: the iPad rail has no nodes in the tree, and the phase 43 branch's
 rail ids are their fix. 41 of the project's 45 journeys have now passed on 3.0.10-uat (44).
 
+**5 Dec 2026: the four journeys in no chain.** `00a-dismiss-notifications` passed on this build on 4 Dec
+(it runs once per install). The other three were run on the iPhone 16 Pro Max simulator and, by the
+user's decision, retired to `maestro/journeys/retired/`, each with its reason at the top:
+- `01-device-setup-preset`: after a logout and login in one launch, the Store Device screen comes back
+  empty on 3.0.10-uat (44), so the screen it starts on does not exist; `01-device-setup` covers setup.
+- `01-device-setup-v2`: passed, with `LANGUAGE=English`, but does the same job as `01-device-setup` and
+  ends on its SUBMIT tap with no check after it.
+- `32-settings-switch-user`: failed. It was written for a Settings user list that cannot be searched
+  (store 5111, Sep 2026); on 3.0.10 in store 1927 the list opens as a search box, and its fixed drag
+  towards the top cannot reach a user below the current one. `05-switch-user` replaces it on this build.
+Retiring them changed a comment in the promoted `01-device-setup.journey`, and a promotion is recorded
+against the hash of the whole file, comments included, so it was copied to `drafts/` and promoted again
+by the user. Every one of the project's 42 live journeys has now passed on 3.0.10-uat (44).
+- Not run: the hugoboss checkout's drafts of `02-search` and `11-filter-status`, which differ from the
+  promoted copies.
+
 **What is left of this item:**
-- The four journeys in no chain: `00a-dismiss-notifications` (run once per install),
-  `01-device-setup-preset`, `01-device-setup-v2`, `32-settings-switch-user`.
 - The record: the sweep's results reach `journey.sh status` only once a release with the `journey-lock`
   hook is installed.
 - The iPhone 11, which waits on its own passcode and automation prompts.
