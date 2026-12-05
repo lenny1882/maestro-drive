@@ -1064,7 +1064,18 @@ Promoted by the user with `promote.sh` on 3.0.10-uat (44): `23-filter-item-locat
 journeys were repaired and promoted on 5 Dec 2026. Every request seeded for this was completed or cancelled.
 - `05-switch-user` is the one repaired draft not promoted: promoted alone it would include files still
   under `drafts/`, and its list branch `05b` has never run. `28-management-pin-gate` runs only after it.
-- No full sweep has run since the repairs, so the totals above are per chain, not one run.
+
+**5 Dec 2026, 13:47: one full sweep of all 17 iPhone chains after the repairs.** Four new seeded requests,
+the app signed out at the start, 3.0.10-uat (44) on the iPhone 16 Pro Max simulator: 59 runs passed, 1
+failed, 2 not run. The one failure is the promoted `05-switch-user` (its repair is still a draft), so its
+second run and `28-management-pin-gate` did not run. 35 of the 45 journeys passed in that one run: every
+iPhone journey in a chain except 05 and 28. Every request seeded for it was completed or cancelled.
+- Not covered by any run: the four iPad journeys (`sweep-ipad.chains`, which needs an iPad simulator),
+  `28-management-pin-gate`, and the four journeys in no chain (`00a-dismiss-notifications`,
+  `01-device-setup-preset`, `01-device-setup-v2`, `32-settings-switch-user`).
+- The record: these results are markers under the session's `$TMPDIR`; `journey.sh status` shows them only
+  once a release with the `journey-lock` hook is installed (above). The promotions are recorded already:
+  `promote.sh` runs outside the session and writes the record itself.
 
 ## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
 
