@@ -1077,6 +1077,19 @@ iPhone journey in a chain except 05 and 28. Every request seeded for it was comp
   once a release with the `journey-lock` hook is installed (above). The promotions are recorded already:
   `promote.sh` runs outside the session and writes the record itself.
 
+**5 Dec 2026, 14:21: 05 and 28 repaired and promoted.** By the user's decision, `05-switch-user` is one file
+with no branch: tap the current user's field, clear it, type the name, press return, check. The field
+opened as a search box in every run on 3.0.10-uat (44), as requester and as runner, both directions; a
+plain, non-searchable list was seen once and not reproduced, and 05 does not handle it (its last check fails
+there with the screen dumped). The list branch was dropped untested: it acted on a list it never checked
+was open, with one fixed drag towards the top. `28-management-pin-gate` tapped the user gear at a point
+measured on the iPhone 16 Pro, which on the Pro Max lands on the user field; it now uses
+`tapon "^device\.user\.settings$" --else-near "^${USER}$" 192 0` (item 198) and waits 10 s for "Enter Pin
+to Continue". Both passed in the settings chain's order and were promoted by the user with `promote.sh`.
+Twelve journeys were repaired and promoted on 5 Dec 2026; every iPhone journey in a chain has passed on
+3.0.10-uat (44), the 35 in the 13:47 sweep and 05 and 28 since.
+- Not yet: one sweep with all 37 chained iPhone journeys passing in the same run.
+
 ## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
 
 **What.** `hugoboss-flutter-runner`'s request-detail tick, cross and chat, and the basket's pencil and bin, have
