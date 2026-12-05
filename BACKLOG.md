@@ -1041,6 +1041,31 @@ Promoted by the user with `promote.sh` on 3.0.10-uat (44): `07-open-request`, `1
 - The iPhone 11 (`00008030-001858493C91402E`): `device.sh up` failed with XCUITest "Timed out while
   enabling automation mode". It waits on the passcode and automation prompts on the phone itself.
 
+**5 Dec 2026, afternoon: the failed chains re-run, and five more repaired and promoted.** A sweep of only the
+chains that had failed, with four new seeded requests: 22 runs passed, 6 failed, 6 not run. `07-open-request`
+passed on all six requests, `18-mark-item-found` fell back to its anchor on two more layouts (tick at y=560.6
+and 575.5), and `22-cancel-request` passed for the first time. The repairs that followed, each run on the
+simulator first:
+- `21-cancel-item-with-reason`: the cross was a fixed point; it now uses `tapon --else-near` (item 198)
+  with "Fulfilment History". The chain's `REASON='Item(s) damaged'` is a pattern and never matched the
+  label; it is now `REASON='Item\(s\) damaged'` (the sweep keeps the backslashes). After SAVE, "Item
+  Cancelled" needs a wait of 10 s.
+- `13-logout`: after a role switch the login screen came a few seconds after the check; the check now
+  waits 15 s.
+- `23-filter-item-location`: under the status filter "All" the location picker shows no options, so it
+  now runs before `11-filter-status` in the tasks-list chain. It left its picker open, so 11's tap only
+  closed it; it now closes the picker and checks with `expect-not "^${LOCATION}$" 5` (the switch's label
+  is the location alone; its value is a separate field). Its list check needs a wait of 10 s under
+  `SETTLE=0`. Whether the empty picker under "All" is intended is not established.
+- `30-chat-open` and `33-requester-chat-stage-photo`: the chat button was a fixed point measured on an
+  iPhone 16; both now use `tapon "^requestDetail\.chat$" --else-near "^Back$" 388 0`.
+Promoted by the user with `promote.sh` on 3.0.10-uat (44): `23-filter-item-location`, `30-chat-open`,
+`33-requester-chat-stage-photo`, `21-cancel-item-with-reason`, `13-logout`. With the morning's five, ten
+journeys were repaired and promoted on 5 Dec 2026. Every request seeded for this was completed or cancelled.
+- `05-switch-user` is the one repaired draft not promoted: promoted alone it would include files still
+  under `drafts/`, and its list branch `05b` has never run. `28-management-pin-gate` runs only after it.
+- No full sweep has run since the repairs, so the totals above are per chain, not one run.
+
 ## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
 
 **What.** `hugoboss-flutter-runner`'s request-detail tick, cross and chat, and the basket's pencil and bin, have
