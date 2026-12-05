@@ -1007,8 +1007,39 @@ signed-out screens). `sweep.chains` needed no change: a relaunch after logout cl
 - The record: each result is a marker under `$TMPDIR/maestro-drive-fitness`, and the installed skill (an
   older release) registers no `journey-lock` hook to ingest them, so `journey.sh status` still shows
   `never run`. They are ingested once the release with the hook is installed.
-- Coverage: the chains file runs 11 of the project's 45 journeys. The rest need chains of their own (the
-  basket chain needs an in-stock barcode, runner fulfilment an Open request, the iPad journeys an iPad).
+- Coverage: see 5 Dec 2026 below.
+
+**5 Dec 2026: every iPhone journey's chain, on the simulator.** The project's `sweep.chains` now has 17 chains
+covering every iPhone journey, and `sweep-ipad.chains` the iPad ones (both written in a session in the
+hugoboss checkout). Four Open requests were seeded with `seed_requests.py` and their reference ids put into
+a copy of the chains file. The sweep ran on 3.0.10-uat (44) on the iPhone 16 Pro Max simulator: 41 runs
+passed, 9 failed, 12 not run. 25 of the 45 journeys passed: the 11 above, and `00-login`,
+`00-login-filtered`, `00-login-store-set`, `02-search`, `03-add`, `04-submit`, `06-switch-role`,
+`07-open-request`, `08-add-note`, `10-general-request`, `11-filter-status`, `24-search-term`,
+`30-scroll-task-list` and `31-scroll-task-list-up`. The failures, and what was done:
+- `07-open-request`, 4 of 6 runs: the request was in the task list below the visible part. A `scrollto`
+  was added. Promoted.
+- `17-accept-task`: after ACCEPT the button reads "DISABLED DELIVER", so `^DELIVER$` never matched. It
+  now expects `DELIVER$`. Promoted.
+- `18-mark-item-found`, `15-edit-basket-item`, `16-remove-basket-item`: fixed points that move with the
+  content above them. They now use `tapon --else-near` (item 198). Promoted.
+- `23-filter-item-location`: the sweep ran it without `SETTLE=0`, which its header says it needs. Its run
+  line now sets it, and the promoted journey passed under it.
+- `05-switch-user`: "Tester Testiner" is below the visible part of the dropdown. The draft types the name
+  and passes both ways, as requester and as runner. Its other branch, `05b`, scrolls a list that cannot
+  be searched; that list was seen once and not again in four tries, so `05b` has never run. Not
+  promoted: promoted alone, it would include files still under `drafts/`.
+Promoted by the user with `promote.sh` on 3.0.10-uat (44): `07-open-request`, `17-accept-task`,
+`15-edit-basket-item`, `16-remove-basket-item`, `18-mark-item-found`. `19-deliver`, `20-complete` and
+`14-basket-empty` passed after the repaired journeys. Every request seeded for this was completed.
+- Not yet re-run as a sweep: the chains that failed (settings, tasks-list, requester-chat,
+  requester-photo, requester-cancel, runner-fulfil-chain, runner-cancel-item).
+- Not yet reached: `21-cancel-item-with-reason`, `22-cancel-request`, `28-management-pin-gate`,
+  `30-chat-open`, `33-requester-chat-stage-photo`, and `fulfil-chain` past its include of 18.
+- In no chain: `00a-dismiss-notifications` (run once per install), `01-device-setup-preset`,
+  `01-device-setup-v2`, `32-settings-switch-user`. The iPad chains have not run.
+- The iPhone 11 (`00008030-001858493C91402E`): `device.sh up` failed with XCUITest "Timed out while
+  enabling automation mode". It waits on the passcode and automation prompts on the phone itself.
 
 ## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
 
@@ -1039,8 +1070,12 @@ and a malformed `--else-near` exits 2 before anything is tapped. Documented in `
   fell back, tapped 257.7,515.9, and "Item Picked Up" appeared.
 
 **Still open.**
-- The hugoboss drafts of 18, 15 and 16 move to `--else-near`, each with an identifier pattern specific to
-  its control, and are promoted by the user.
+- Done 5 Dec 2026: `18-mark-item-found`, `15-edit-basket-item` and `16-remove-basket-item` use it, preferring
+  `^requestDetail\.item\..*\.check$`, `^basket\.item\..*\.edit$` and `^basket\.item\..*\.delete$`, and
+  were promoted by the user on 3.0.10-uat (44). With no ids in that build each fell back: 18's tick at
+  y=515.9, 566.6 and 571.5 on three requests, all found from "Fulfilment History".
+- On a build with phase 43's ids, a request with more than one item or size matches several `.check`
+  ids, and 18 fails rather than falling back.
 - A device of another width can still need other offsets: the controls sit at the card's right edge and
   the anchors at its left. Measured on the iPhone 16 Pro Max only.
 
