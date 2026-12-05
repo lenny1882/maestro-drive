@@ -643,6 +643,19 @@ the Mac:
     `Process <pid> exited` line can come late.
   - Session state is in `$RDIR/dbg-<udid>/`: `lldb.log`, `launch.json`, the fifo
     `in`, and the lldb, holder and app pids.
+  - **How long it waits (item 199).** `debuglaunch.sh` waits 60 s for each lldb
+    step. On 5 Dec 2026 the iPhone 11's lldb printed "could not find the on-disk
+    shared cache for this device", reading the system libraries from the phone's
+    memory, and the breakpoint's location did not come within 60 s, three times.
+    `LAUNCH_WAIT=<seconds>` on this machine (1 to 900) sets the wait: `driver.sh`
+    passes it to `platform.sh launch` as its third argument, since the
+    dispatcher passes no environment to the Mac, and its own limit on the call
+    becomes the wait plus 60 s. With `LAUNCH_WAIT=180` the launch succeeded and
+    the app came to the front.
+  - **The tree after such a launch (item 200).** On 5 Dec 2026, with the app in
+    front and its store/PIN screen on the phone's display, the driver's
+    hierarchy was SpringBoard's app switcher (`SBSwitcherWindow`, the app only
+    as a card), so no journey could find a node on it. Not understood.
 - **iOS 18 (XS Max, 18.7.9), and when LLDB or mDNS fails:** launch the installed
   debug build with `devicectl device process launch`, read its URI with
   `framework.sh vm-url <udid> <flutter-bin>`, then `flutter attach -d <udid> -t

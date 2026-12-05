@@ -27,6 +27,8 @@
 - **183.** Any session can run any shell command on the Mac.
 - **193.** No journey has a result on today's builds: the fitness record starts empty.
 - **198.** A control with no text is tapped at a fixed point, which moves with the content above it.
+- **199.** A phone's debug launch gave up after 60 s while lldb was still loading.
+- **200.** On the phone, the tree after a debug launch is SpringBoard's app switcher, not the app.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
@@ -59,7 +61,7 @@ skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass
 
 No release until 193 and 183 are done.
 
-Next item number: 199.
+Next item number: 201.
 
 Finished items are in `BACKLOG-DONE.md`.
 
@@ -1118,7 +1120,11 @@ by the user. Every one of the project's 42 live journeys has now passed on 3.0.1
 **What is left of this item:**
 - The record: the sweep's results reach `journey.sh status` only once a release with the `journey-lock`
   hook is installed.
-- The iPhone 11, which waits on its own passcode and automation prompts.
+- The iPhone 11: on 5 Dec 2026 its driver came up once the user answered the phone's prompts, and
+  with item 199's longer wait the app launched under lldb and came to the front; no journey could run,
+  because the tree came back as SpringBoard's app switcher (item 200). **Open decision, to put to the
+  user at the start of the next session in this repo:** investigate item 200 now, or leave the phone
+  open here and go on with the release.
 - The hugoboss checkout's journeys, drafts and chains files are uncommitted there.
 
 ## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
@@ -1158,4 +1164,45 @@ and a malformed `--else-near` exits 2 before anything is tapped. Documented in `
   ids, and 18 fails rather than falling back.
 - A device of another width can still need other offsets: the controls sit at the card's right edge and
   the anchors at its left. Measured on the iPhone 16 Pro Max only.
+
+## 199. A phone's debug launch gave up after 60 s while lldb was still loading — **OPEN, raised 5 Dec 2026**
+
+**What.** `debuglaunch.sh` (item 196) waits 60 s for each lldb step. On 5 Dec 2026, on the iPhone 11
+(`00008030-001858493C91402E`, iOS 26.5.2) with 3.0.10-uat (44), lldb printed "could not find the on-disk
+shared cache for this device" and the engine's breakpoint location did not come within 60 s after
+`process continue`, three launches running. The 60 s could be changed only with `DBG_TMO` on the Mac,
+and the dispatcher passes no environment.
+
+**Built, 5 Dec 2026.** `LAUNCH_WAIT=<seconds>` (1 to 900) on this machine: `driver.sh` passes it to the
+module's `launch` as a third argument and makes its own limit on the call the wait plus 60 s;
+`runners/ios-device/platform.sh launch` checks it and exports it as `DBG_TMO` for `debuglaunch.sh`. With
+none given, nothing changes. Documented in `skill/physical-device.md`.
+- Tests (skill suite, fail-first: 7 of the 9 new checks failed before the change; 1135 passed, 0 failed
+  after): the launcher's own limit stands with no wait given; a wait given as the third argument
+  replaces it and a slow engine launches; waits of 0, abc, 5s and 9999 are refused before anything
+  starts; `LAUNCH_WAIT=180` reaches the module as `180` with the call's limit at 240; no `LAUNCH_WAIT`
+  calls as before; a non-number is refused before the Mac is asked.
+- Live, 5 Dec 2026, through `install.sh --dev`: `LAUNCH_WAIT=180 driver.sh launch` on the iPhone 11
+  returned 0, and `driver.sh app` reported the app in front.
+
+**Still open.** Whether 60 s is the right default, or the shared-cache warning has a cause on the Mac
+that can be fixed (Xcode's device support for iOS 26.5.2), is not established.
+
+## 200. On the phone, the tree after a debug launch is SpringBoard's app switcher, not the app — **OPEN, raised 5 Dec 2026**
+
+**What.** On 5 Dec 2026, after the iPhone 11's app was launched under lldb (items 196, 199) and
+`driver.sh app` reported it in front, with its store/PIN screen on the phone's display (screenshot), the
+driver's tree was SpringBoard's: `SBSwitcherWindow:Main`, `AppSwitcherContentView`, and the app only as
+a card (`card:oneiota.e.hugoboss.runner.uat… UAT BRING`). `tapon "UAT BRING"` on the card changed
+nothing. So no journey can find a node in the app on the phone. No journey has ever run on the phone
+against an app launched under lldb: item 193's three sweeps of 3 Dec failed before that point.
+
+**Why.** Item 193's phone sweep, and any journey on a phone with a debug build, wait on this.
+
+**To do.** Find the cause first: whether the tree comes back after a tap or a wait; what the tree is for
+an app the driver launches itself (its engine refuses, but its screen is in the tree); whether a build
+that is not a debug build avoids it.
+
+**Decision pending.** Put to the user at the start of the next session in this repo: investigate this
+now, or leave the phone open under item 193 and go on with the release.
 

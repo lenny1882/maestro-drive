@@ -362,8 +362,16 @@ _echo_rc() { local r=$?; echo; return $r; }
 # launches it that way. Exit 2 from the module means "launch it through the
 # driver", which every other build and platform does.
 _applaunch() {  # _applaunch [app-id]
-  local id=${1:-$APP_ID} out rc
-  out=$(TMO=120 _mac platform "${PLATFORM:-ios}" launch "$(_dev)" "$id" </dev/null 2>&1); rc=$?
+  local id=${1:-$APP_ID} out rc wait=() tmo=120
+  # LAUNCH_WAIT (item 199): seconds a phone's debug launch waits for the engine,
+  # passed as an argument because the dispatcher passes no environment. The
+  # call's own limit is a minute longer than the wait.
+  if [ -n "${LAUNCH_WAIT:-}" ]; then
+    [[ $LAUNCH_WAIT =~ ^[0-9]+$ ]] && [ "$LAUNCH_WAIT" -ge 1 ] && [ "$LAUNCH_WAIT" -le 900 ] ||
+      { echo "driver: LAUNCH_WAIT must be 1 to 900 seconds, not '$LAUNCH_WAIT'" >&2; return 2; }
+    wait=("$LAUNCH_WAIT"); tmo=$((LAUNCH_WAIT + 60))
+  fi
+  out=$(TMO=$tmo _mac platform "${PLATFORM:-ios}" launch "$(_dev)" "$id" "${wait[@]}" </dev/null 2>&1); rc=$?
   case "$rc" in
     0) [ -n "$out" ] && echo "$out" >&2; return 0 ;;
     2) _post launchApp "{\"bundleId\":\"$id\"}" ;;

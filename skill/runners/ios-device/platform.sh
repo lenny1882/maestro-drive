@@ -232,7 +232,14 @@ launch)
   # debug build (measured 3 Dec 2026, iPhone 11, iOS 26.5.2) and nothing on any
   # other. The answer is kept per install, keyed on the bundle's path on the
   # phone with its version and build, so later launches ask nothing.
-  _id=${1:?launch <id> <app-id>}; _appid=${2:?app-id}
+  _id=${1:?launch <id> <app-id> [wait]}; _appid=${2:?app-id}
+  # [wait]: seconds debuglaunch.sh waits for the engine to load after continuing
+  # (BACKLOG item 199). Its own default stands when none is given.
+  _wait=${3:-}
+  if [ -n "$_wait" ]; then
+    case "$_wait" in *[!0-9]*) _bad_wait=1 ;; *) [ "$_wait" -ge 1 ] && [ "$_wait" -le 900 ] || _bad_wait=1 ;; esac
+    [ -z "${_bad_wait:-}" ] || { echo "runners/ios-device launch: the launch wait must be 1 to 900 seconds, not '$_wait'" >&2; exit 1; }
+  fi
   _rd=${RDIR:-/tmp/maestro-mac}; _d=$_rd/dbg-$_id; mkdir -p "$_d" || exit 1
   _key=$(xcrun devicectl device info apps --device "$_id" --json-output /dev/stdout 2>/dev/null |
     APPID="$_appid" python3 -c '
@@ -260,6 +267,7 @@ sys.exit(1)
     echo "$_key $_mode" > "$_d/mode.$_appid"
   fi
   [ "$_mode" = debug ] || exit 2
+  [ -n "$_wait" ] && export DBG_TMO="$_wait"
   exec sh "$HERE/debuglaunch.sh" "$_id" "$_appid" "$_rd"
   ;;
 

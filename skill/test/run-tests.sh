@@ -7138,6 +7138,49 @@ printf 'kill\nlaunch\n' > "$TMP/l196.journey"
   && ok "the journey verbs kill and launch go to the module too" || no "the journey verbs kill and launch go to the module too" "rc=$rc: $out / $(cat "$TMP/ssh196.log")"
 
 echo
+echo "the phone launch's wait for the engine is the caller's to set (item 199)"
+# On 5 Dec 2026 the iPhone 11's lldb printed "could not find the on-disk shared
+# cache" and the engine's breakpoint location did not come within the 60 s the
+# launcher waits. The wait is set from this machine, as an argument: the
+# dispatcher passes no environment to the Mac.
+plw(){ PATH="$DS/bin:$PATH" DBG_LOG="$DS/log" RDIR="$DS/rd" DBG_TMO=1 DBG_PROBE_TMO=1 CONT_DELAY=2 \
+       sh "$RS/ios-device/platform.sh" "$@" 2>&1; }
+sed -i 's/^    "process continue")$/    "process continue")\n      [ -n "${CONT_DELAY:-}" ] \&\& sleep "$CONT_DELAY"/' "$DS/bin/lldb-stub"
+: > "$DS/log"; out=$(plw launch "$U" com.example.app); rc=$?
+[ "$rc" = 1 ] && grep -q "from lldb in 1 s" <<< "$out" \
+  && ok "with no wait given, the launcher's own limit stands" \
+  || no "with no wait given, the launcher's own limit stands" "rc=$rc: $out"
+: > "$DS/log"; out=$(plw launch "$U" com.example.app 6); rc=$?
+[ "$rc" = 0 ] && grep -q '^launched ' <<< "$out" \
+  && ok "a wait given as the third argument replaces it, and a slow engine still launches" \
+  || no "a wait given as the third argument replaces it, and a slow engine still launches" "rc=$rc: $out"
+pl kill "$U" com.example.app >/dev/null 2>&1
+for _w in 0 abc 5s 9999; do
+  : > "$DS/log"; out=$(pl launch "$U" com.example.app "$_w"); rc=$?
+  [ "$rc" = 1 ] && grep -q 'launch wait' <<< "$out" && [ ! -s "$DS/log" ] \
+    && ok "a launch wait of '$_w' is refused before anything starts" \
+    || no "a launch wait of '$_w' is refused before anything starts" "rc=$rc: $out / $(cat "$DS/log")"
+done
+LBIN2="$TMP/lbin199"; rm -rf "$LBIN2"; cp -r "$LBIN" "$LBIN2"
+cat >> "$LBIN2/lib.sh" <<'LLIB2'
+_mac(){ echo "TMO=$TMO $*" >> "$SSH_LOG"; return 0; }
+LLIB2
+ldrv2(){ PATH="$TMP/stub196:$PATH" CURL_LOG="$TMP/curl.log" SSH_LOG="$TMP/ssh199.log" SETTLE=1 \
+         FIXTURE="$FIX/iphone-portrait-keyboard-up.json" bash "$LBIN2/driver.sh" "$@" 2>&1; }
+: > "$TMP/ssh199.log"; out=$(LAUNCH_WAIT=180 ldrv2 launch); rc=$?
+[ "$rc" = 0 ] && grep -qx 'TMO=240 platform ios launch stub test.app 180' "$TMP/ssh199.log" \
+  && ok "LAUNCH_WAIT goes to the module as the wait, and the call's own limit is a minute longer" \
+  || no "LAUNCH_WAIT goes to the module as the wait, and the call's own limit is a minute longer" "rc=$rc: $out / $(cat "$TMP/ssh199.log")"
+: > "$TMP/ssh199.log"; out=$(ldrv2 launch); rc=$?
+[ "$rc" = 0 ] && grep -qx 'TMO=120 platform ios launch stub test.app' "$TMP/ssh199.log" \
+  && ok "with no LAUNCH_WAIT, the call is as before" \
+  || no "with no LAUNCH_WAIT, the call is as before" "rc=$rc: $(cat "$TMP/ssh199.log")"
+: > "$TMP/ssh199.log"; out=$(LAUNCH_WAIT=soon ldrv2 launch); rc=$?
+[ "$rc" != 0 ] && [ ! -s "$TMP/ssh199.log" ] && grep -q 'LAUNCH_WAIT' <<< "$out" \
+  && ok "a LAUNCH_WAIT that is not a number of seconds is refused before the Mac is asked" \
+  || no "a LAUNCH_WAIT that is not a number of seconds is refused before the Mac is asked" "rc=$rc: $out / $(cat "$TMP/ssh199.log")"
+
+echo
 echo "the Mac runs only the toolkit's verbs (item 183)"
 # A fake Mac: a home with the dispatcher and a dev code folder that is this
 # checkout, and an ssh stub that hands its last argument to the dispatcher as
