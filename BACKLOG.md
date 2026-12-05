@@ -1088,7 +1088,20 @@ measured on the iPhone 16 Pro, which on the Pro Max lands on the user field; it 
 to Continue". Both passed in the settings chain's order and were promoted by the user with `promote.sh`.
 Twelve journeys were repaired and promoted on 5 Dec 2026; every iPhone journey in a chain has passed on
 3.0.10-uat (44), the 35 in the 13:47 sweep and 05 and 28 since.
-- Not yet: one sweep with all 37 chained iPhone journeys passing in the same run.
+**5 Dec 2026, 14:37: a clean sweep.** All 17 iPhone chains, four new seeded requests, the app signed out
+at the start, 3.0.10-uat (44) on the iPhone 16 Pro Max simulator: 62 runs passed, 0 failed, 0 not run. All
+37 chained iPhone journeys passed in the one run; `tapon --else-near` fell back to its anchor 8 times and
+each tap landed on its control. Every request seeded for it was completed or cancelled.
+
+**What is left of this item:**
+- The four iPad journeys (`sweep-ipad.chains`: `00-login-filtered-ipad`, `01-device-setup-ipad`,
+  `12-ipad-tasks`, `09-ipad-rail`), on an iPad simulator.
+- The four journeys in no chain: `00a-dismiss-notifications` (run once per install),
+  `01-device-setup-preset`, `01-device-setup-v2`, `32-settings-switch-user`.
+- The record: the sweep's results reach `journey.sh status` only once a release with the `journey-lock`
+  hook is installed.
+- The iPhone 11, which waits on its own passcode and automation prompts.
+- The hugoboss checkout's journeys, drafts and chains files are uncommitted there.
 
 ## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
 
