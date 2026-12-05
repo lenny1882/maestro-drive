@@ -1093,9 +1093,13 @@ at the start, 3.0.10-uat (44) on the iPhone 16 Pro Max simulator: 62 runs passed
 37 chained iPhone journeys passed in the one run; `tapon --else-near` fell back to its anchor 8 times and
 each tap landed on its control. Every request seeded for it was completed or cancelled.
 
+**5 Dec 2026: the iPad chain.** `sweep-ipad.chains` on the iPad Pro 11-inch simulator
+(`EF266A1C-BB33-483F-BFD7-3B84677E1A5F`), landscape (1210x834), 3.0.10-uat (44) confirmed there on 4 Dec:
+4 passed, 0 failed (`00-login-filtered-ipad`, `01-device-setup-ipad`, `12-ipad-tasks`, `09-ipad-rail`).
+The two rail journeys tap fixed points: the iPad rail has no nodes in the tree, and the phase 43 branch's
+rail ids are their fix. 41 of the project's 45 journeys have now passed on 3.0.10-uat (44).
+
 **What is left of this item:**
-- The four iPad journeys (`sweep-ipad.chains`: `00-login-filtered-ipad`, `01-device-setup-ipad`,
-  `12-ipad-tasks`, `09-ipad-rail`), on an iPad simulator.
 - The four journeys in no chain: `00a-dismiss-notifications` (run once per install),
   `01-device-setup-preset`, `01-device-setup-v2`, `32-settings-switch-user`.
 - The record: the sweep's results reach `journey.sh status` only once a release with the `journey-lock`
