@@ -26,6 +26,7 @@
 - **165.** Three phone states get a generic message or none: flat, landscape, untrusted certificate.
 - **183.** Any session can run any shell command on the Mac.
 - **193.** No journey has a result on today's builds: the fitness record starts empty.
+- **198.** A control with no text is tapped at a fixed point, which moves with the content above it.
 
 **Enforcement: sessions use the skill as designed** (items 180–186, with existing items folded
 in). In order of work:
@@ -58,7 +59,7 @@ skill tests and 161 package tests, and `oneiota-products-rn` flows 01 to 03 pass
 
 No release until 193 and 183 are done.
 
-Next item number: 198.
+Next item number: 199.
 
 Finished items are in `BACKLOG-DONE.md`.
 
@@ -1008,3 +1009,38 @@ signed-out screens). `sweep.chains` needed no change: a relaunch after logout cl
   `never run`. They are ingested once the release with the hook is installed.
 - Coverage: the chains file runs 11 of the project's 45 journeys. The rest need chains of their own (the
   basket chain needs an in-stock barcode, runner fulfilment an Open request, the iPad journeys an iPad).
+
+## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
+
+**What.** `hugoboss-flutter-runner`'s request-detail tick, cross and chat, and the basket's pencil and bin, have
+no label, so journeys 18, 15 and 16 tap them with `tap <x> <y>`. Those points move with what sits above
+the control. On 3.0.10-uat (44) on the iPhone 16 Pro Max simulator, 18's tick was at 256,575 on two
+requests and at 257,515 on a third, whose card starts 60 points higher, so a fixed point cannot pass on
+every request. A Semantics identifier on each control is the app's own fix: the hugoboss branch
+`feature/maestro-testing-accessibility-identifiers` (its phase 43, paused 24 Sep 2026 at plan 43-15)
+tags them `requestDetail.item.<item>.size.<size>.check|close|chat` and `basket.item.<id>.edit|delete`,
+and `resolve.py` already matches a node's `identifier`. No installed build has that branch.
+
+**Why.** Under items 180 and 181 a session drives only through journeys and stops at the first failure,
+so a journey that passes on one request and fails on the next stops the session.
+
+**Built, 5 Dec 2026.** `tapon <pattern> --else-near <anchor> <dx> <dy>` in `driver.sh`, as a journey step
+and on the command line. The pattern is tried first, so a build with the identifier is tapped by it.
+Only when no visible node matches does it tap `<dx>,<dy>` screen points from the centre of `<anchor>`,
+and it prints `tapon: no match for /<pattern>/, tapped near /<anchor>/ at <x> <y>`, so a sweep log shows
+which builds still lack the identifier. A pattern that matches several nodes fails without falling back,
+and a malformed `--else-near` exits 2 before anything is tapped. Documented in `reference/journeys.md`.
+- Tests (skill suite, fail-first: 8 of the 10 new checks failed before the change; 1126 passed, 0
+  failed after): the label wins over the anchor; the fallback taps the anchor's centre plus the offset
+  and says so; neither on screen fails with no tap; an ambiguous label fails with no tap; the command
+  line takes it; four malformed forms are refused.
+- Live, 5 Dec 2026, on 3.0.10-uat (44), iPhone 16 Pro Max simulator, request 1927-88251, where the
+  draft's `tap 256 575` had just failed: `tapon "\.check$" --else-near "^Fulfilment History$" 145 -108`
+  fell back, tapped 257.7,515.9, and "Item Picked Up" appeared.
+
+**Still open.**
+- The hugoboss drafts of 18, 15 and 16 move to `--else-near`, each with an identifier pattern specific to
+  its control, and are promoted by the user.
+- A device of another width can still need other offsets: the controls sit at the card's right edge and
+  the anchors at its left. Measured on the iPhone 16 Pro Max only.
+

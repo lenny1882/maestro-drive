@@ -1215,6 +1215,81 @@ else
   no "tapon? taps when the pattern is present" "rc=$rc"
 fi
 
+echo
+echo "tapon --else-near: the label first, a point near an anchor when it is missing (item 198)"
+# A control with no text is tapped by its label or identifier when the build
+# has one, and otherwise at an offset from an anchor that does have text. The
+# offset is from the anchor's centre, in screen points.
+scan=$(drv point '^SCAN$'); sx=${scan% *}; sy=${scan#* }
+touched(){ grep -o '/touch {[^}]*}' "$TMP/curl.log" | head -1 | sed 's#/touch ##'; }
+want(){ python3 -c 'import sys,json;print(json.dumps({"x":float(sys.argv[1])+float(sys.argv[3]),"y":float(sys.argv[2])+float(sys.argv[4])},separators=(",",":")))' "$@"; }
+same_point(){ python3 -c 'import sys,json;a=json.loads(sys.argv[1] or "{}");b=json.loads(sys.argv[2]);sys.exit(0 if a and abs(a["x"]-b["x"])<0.01 and abs(a["y"]-b["y"])<0.01 else 1)' "$1" "$2"; }
+
+jf="$TMP/else-near-label.journey"
+printf 'tapon "^SCAN$" --else-near "^NoSuchAnchor$" 10 -20\n' > "$jf"
+: > "$TMP/curl.log"
+out=$(drv script "$jf" 2>&1); rc=$?
+if [ "$rc" = 0 ] && same_point "$(touched)" "$(want "$sx" "$sy" 0 0)" && ! grep -q 'tapped near' <<<"$out"; then
+  ok "the label wins: it is tapped at its own point and the anchor is never used"
+else
+  no "the label wins: it is tapped at its own point and the anchor is never used" "rc=$rc touched=$(touched): $(tail -3 <<<"$out")"
+fi
+
+jf="$TMP/else-near-anchor.journey"
+printf 'tapon "^NoSuchElement$" --else-near "^SCAN$" 10 -20\n' > "$jf"
+: > "$TMP/curl.log"
+out=$(drv script "$jf" 2>&1); rc=$?
+if [ "$rc" = 0 ] && same_point "$(touched)" "$(want "$sx" "$sy" 10 -20)"; then
+  ok "with no label on screen it taps the anchor's centre plus the offset"
+else
+  no "with no label on screen it taps the anchor's centre plus the offset" "rc=$rc touched=$(touched) want=$(want "$sx" "$sy" 10 -20)"
+fi
+grep -q 'no match for /^NoSuchElement$/, tapped near /^SCAN$/' <<<"$out" \
+  && ok "the fallback says which route it took, so a sweep log shows the missing label" \
+  || no "the fallback says which route it took, so a sweep log shows the missing label" "$(tail -3 <<<"$out")"
+
+jf="$TMP/else-near-neither.journey"
+printf 'tapon "^NoSuchElement$" --else-near "^NoSuchAnchor$" 10 -20\n' > "$jf"
+: > "$TMP/curl.log"
+out=$(drv script "$jf" 2>&1); rc=$?
+if [ "$rc" != 0 ] && ! grep -q '/touch' "$TMP/curl.log"; then
+  ok "with neither on screen it fails and taps nothing"
+else
+  no "with neither on screen it fails and taps nothing" "rc=$rc"
+fi
+
+# Only a missing label falls back. A pattern that matches several nodes is a
+# journey fault, and tapping near the anchor instead would hide it.
+jf="$TMP/else-near-ambiguous.journey"
+printf 'tapon "." --else-near "^SCAN$" 10 -20\n' > "$jf"
+: > "$TMP/curl.log"
+out=$(drv script "$jf" 2>&1); rc=$?
+if [ "$rc" != 0 ] && ! grep -q '/touch' "$TMP/curl.log"; then
+  ok "a label that matches several nodes fails rather than falling back"
+else
+  no "a label that matches several nodes fails rather than falling back" "rc=$rc touched=$(touched)"
+fi
+
+: > "$TMP/curl.log"
+out=$(drv tapon '^NoSuchElement$' --else-near '^SCAN$' 10 -20); rc=$?
+if [ "$rc" = 0 ] && same_point "$(touched)" "$(want "$sx" "$sy" 10 -20)"; then
+  ok "the command line takes --else-near too"
+else
+  no "the command line takes --else-near too" "rc=$rc touched=$(touched)"
+fi
+
+for bad in '--else-near "^SCAN$"' '--else-near "^SCAN$" 10' '--else-near "^SCAN$" ten -20' '--else-near "^SCAN$" 10 -20 extra'; do
+  jf="$TMP/else-near-bad.journey"
+  printf 'tapon "^NoSuchElement$" %s\n' "$bad" > "$jf"
+  : > "$TMP/curl.log"
+  out=$(drv script "$jf" 2>&1); rc=$?
+  if [ "$rc" = 2 ] && ! grep -q '/touch' "$TMP/curl.log"; then
+    ok "a malformed --else-near is refused before anything is tapped: $bad"
+  else
+    no "a malformed --else-near is refused before anything is tapped: $bad" "rc=$rc"
+  fi
+done
+
 # include-if runs the included file when the pattern matches
 jf="$TMP/incif-main.journey"
 printf 'include-if "^SCAN$" incif-sub.journey\n' > "$jf"

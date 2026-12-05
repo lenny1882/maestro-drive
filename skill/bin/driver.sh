@@ -513,9 +513,40 @@ print("SPIN" if spins(d.get("axElement", d)) else
   return 1
 }
 
-_tapon() {  # _tapon <pattern> [index] [--anyway]
-  local pt x y
-  pt=$(_resolve "$@") || return 1
+_tapon() {  # _tapon <pattern> [index] [--anyway] [--else-near <anchor> <dx> <dy>]
+  local pt x y err rc args=() near=()
+  # --else-near (item 198): a control with no text is matched by its label or
+  # identifier where the build has one, and otherwise tapped at <dx>,<dy> screen
+  # points from the centre of an anchor that has text. Only "no visible node
+  # matches" falls back: an ambiguous label is a journey fault, not a missing one.
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --else-near)
+        if [ $# -ne 4 ] || ! [[ $3 =~ ^-?[0-9]+(\.[0-9]+)?$ && $4 =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
+          echo "tapon: --else-near takes an anchor pattern and two numbers, last on the line: --else-near <anchor> <dx> <dy>" >&2
+          return 2
+        fi
+        near=("$2" "$3" "$4"); shift 4 ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  if [ ${#near[@]} -eq 0 ]; then
+    pt=$(_resolve "${args[@]}") || return 1
+  else
+    pt=$(_resolve "${args[@]}" 2>"${TMPDIR:-/tmp}/tapon-err.$$"); rc=$?
+    err=$(cat "${TMPDIR:-/tmp}/tapon-err.$$" 2>/dev/null); rm -f "${TMPDIR:-/tmp}/tapon-err.$$"
+    if [ $rc -ne 0 ]; then
+      case "$err" in
+        "resolve: no visible node matches /${args[0]}/"*) ;;
+        *) [ -n "$err" ] && printf '%s\n' "$err" >&2; return 1 ;;
+      esac
+      pt=$(_resolve "${near[0]}") || return 1
+      x=${pt% *}; y=${pt#* }
+      pt=$(python3 -c 'import sys;print("%g %g"%(float(sys.argv[1])+float(sys.argv[3]),float(sys.argv[2])+float(sys.argv[4])))' \
+        "$x" "$y" "${near[1]}" "${near[2]}") || return 1
+      echo "tapon: no match for /${args[0]}/, tapped near /${near[0]}/ at $pt" >&2
+    fi
+  fi
   x=${pt% *}; y=${pt#* }
   _post touch "{\"x\":$x,\"y\":$y}" >/dev/null || return 1
   _settle
@@ -1339,7 +1370,7 @@ except Exception: print("")')
   probe)    _probe ;;
   point)    [ $# -ge 2 ] || { echo "usage: $0 point <pattern> [index|--index n]" >&2; exit 2; }
             shift; _resolve "$@" ;;
-  tapon)    [ $# -ge 2 ] || { echo "usage: $0 tapon <pattern> [index|--index n] [--anyway]" >&2; exit 2; }
+  tapon)    [ $# -ge 2 ] || { echo "usage: $0 tapon <pattern> [index|--index n] [--anyway] [--else-near <anchor> <dx> <dy>]" >&2; exit 2; }
             shift; _tapon "$@" ;;
   type)     shift
             _type_shape "$@" || { echo "usage: $0 type [--index n] <pattern> <text...>" >&2; exit 2; }

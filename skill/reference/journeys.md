@@ -29,6 +29,7 @@ never reached.
 | --- | --- |
 | `tapon <pattern> [index]` | resolve the pattern to a point, tap it, wait for the screen to settle |
 | `tapon? <pattern>` | tap if the pattern is on screen, skip silently if not |
+| `tapon <pattern> --else-near <anchor> <dx> <dy>` | for a control with no text: tap the pattern (a label or a Semantics identifier) when a build has one; when no node matches, tap `<dx>,<dy>` screen points from the centre of `<anchor>`, and print `tapon: no match for /<pattern>/, tapped near /<anchor>/`. A pattern that matches several nodes still fails; it never falls back. Use a pattern specific to that one control, and measure the offset from the anchor's centre in `driver.sh nodes`. `--else-near` goes last on the line |
 | `scrollto <pattern> [direction] [max]` | swipe repeatedly until the pattern appears (default: down, 20 swipes) |
 | `type [--index n] <pattern> <text>` | `tapon` the field, then type into it; `--index` picks a match when the pattern finds several, and goes before the pattern because the rest of the line is the text |
 | `text <string>` | type into whatever already has focus |
