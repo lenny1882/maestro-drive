@@ -1123,8 +1123,8 @@ by the user. Every one of the project's 42 live journeys has now passed on 3.0.1
 - The iPhone 11: on 5 Dec 2026 its driver came up once the user answered the phone's prompts, and
   with item 199's longer wait the app launched under lldb and came to the front; no journey could run,
   because the tree came back as SpringBoard's app switcher (item 200). Item 200 was investigated first
-  (decided 5 Dec 2026): a debug build under lldb cannot be driven on the phone yet; its decision pending
-  says how this sweep goes on.
+  (decided 5 Dec 2026): a debug build under lldb cannot be driven on the phone yet. Decided 6 Dec 2026:
+  item 200's investigation of the hang goes on, so this sweep waits on it.
 - The hugoboss checkout's journeys, drafts and chains files are uncommitted there.
 
 ## 198. A control with no text is tapped at a fixed point, which moves with the content above it — **OPEN, raised 5 Dec 2026**
@@ -1248,8 +1248,34 @@ patched tree route has not yet run against the app under lldb.
   the phone): the first request, 38 s after the launch returned, got no answer, and every restart was
   refused as above.
 
-**Decision pending.** Put to the user: (1) a profile build on the phone, which needs no lldb, to get item
-193's phone sweep going, narrowing this item to debug builds; (2) keep investigating why XCTest hangs while
-lldb pauses the app, for example by dropping the breakpoint once the app is up, a change to `debuglaunch.sh`
-that may stop the JIT; (3) leave this open and go on with the release.
+**Decided 6 Dec 2026: keep investigating why the driver hangs while lldb holds the app**, rather than a
+profile build on the phone or going back to the release. Item 193's phone sweep and the release both wait
+on it.
+
+**Measured 6 Dec 2026: the runner hangs when it reads the app, not when the app launches.** iPhone 11,
+iOS 26.5.2, 3.0.10-uat, the driver built with `foreground-appids.patch`, the app launched under lldb with
+`LAUNCH_WAIT=180` after the driver was up. The driver was polled with `GET /status` through the relay every
+3 s; nothing restarted it (`driver.sh` restarts a silent driver, which kills the hung runner).
+- Run 2: `/status` answered for 75 s after the launch returned. The first `POST /viewHierarchy` with the
+  app's `appIds` got no answer in 60 s, and `/status` stopped answering 10 s after it was sent.
+- Run 3: `/status` answered 5 polls; the tree request went at the fifth, and `/status` was silent from 13 s
+  later.
+- Both times the app went on taking taps and scrolls on the phone's display while the runner was hung, so
+  lldb was not holding the app.
+- lldb (`device process attach --pid`) cannot attach to the hung runner, 2 of 2: it loads the runner's
+  modules but the process never stops, so `bt all` and `process detach` are refused. A runner that was not
+  hung stopped on attach (`SIGSTOP`). lldb on the Mac also has no on-disk shared cache for iOS 26.5.2
+  ("libobjc.A.dylib is being read from process memory"), so system frames would have no symbols.
+- Run 1 does not count: lldb attached to the runner during the launch and quit with the attach pending;
+  the runner was gone 11 s after the launch returned, and each restart was refused with "Developer App
+  Certificate is not trusted".
+- The app's lldb log (`dbg-<udid>/lldb.log` on the Mac) ends at "1 location added to breakpoint 1"; lldb
+  writes it in blocks, so it shows no breakpoint stop after the launch either way.
+
+With the patch the tree route reads the app; unpatched it read SpringBoard, which is never under lldb.
+Whether the driver that survived the launch at 22:34 and 23:05 on 5 Dec was the unpatched one is not
+recorded. Not yet separated: whether any XCTest query of an
+app under lldb hangs the runner (`/runningApp` asks `XCUIApplication(bundleIdentifier:).state` and takes no
+snapshot), or only the snapshot the tree route takes. That is the next run: launch under lldb, `/runningApp`
+alone, then `/viewHierarchy`, polling `/status` throughout.
 

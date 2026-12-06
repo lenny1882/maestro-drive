@@ -670,9 +670,11 @@ the Mac:
     not trusted" (SpringBoard denying the runner for reason `Security`; no
     certificate is listed on the phone). With the driver up first, its main
     thread stopped answering, `/status` included, within about a minute of
-    the launch, four times of six, `remoted` restarted or not. So a debug
-    build cannot be driven on this phone yet, and the patch above has not run
-    against one.
+    the launch, four times of six, `remoted` restarted or not. On 6 Dec 2026,
+    with the patch above, `/status` answered until the first tree request for
+    the app and stopped within 13 s of it, twice of two, while the app went on
+    taking taps on the phone. lldb cannot attach to the hung runner. So a debug
+    build cannot be driven on this phone yet.
 - **iOS 18 (XS Max, 18.7.9), and when LLDB or mDNS fails:** launch the installed
   debug build with `devicectl device process launch`, read its URI with
   `framework.sh vm-url <udid> <flutter-bin>`, then `flutter attach -d <udid> -t
